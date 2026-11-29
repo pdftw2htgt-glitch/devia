@@ -118,9 +118,9 @@ export default function Login() {
               <input type="checkbox" checked={accepte} onChange={(e) => setAccepte(e.target.checked)} required style={{ marginTop: 3 }} />
               <span>
                 J'accepte les{" "}
-                <a href="https://devia-site.vercel.app/cgu" target="_blank" rel="noopener noreferrer" style={styles.lienLegal}>conditions generales d'utilisation</a>
+                <a href="https://devia-site.fr/cgu" target="_blank" rel="noopener noreferrer" style={styles.lienLegal}>conditions generales d'utilisation</a>
                 {" "}et la{" "}
-                <a href="https://devia-site.vercel.app/confidentialite" target="_blank" rel="noopener noreferrer" style={styles.lienLegal}>politique de confidentialite</a>.
+                <a href="https://devia-site.fr/confidentialite" target="_blank" rel="noopener noreferrer" style={styles.lienLegal}>politique de confidentialite</a>.
               </span>
             </label>
           )}
