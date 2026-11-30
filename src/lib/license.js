@@ -37,3 +37,38 @@ export async function activateLicense(key) {
   }
   return data;
 }
+
+// --- VERSION ACQUISE (Mathis, 30/11/2026) ---
+// Une licence ouvre DEVIA a vie, IA comprise, dans la version de son achat (max_version) ;
+// la maintenance ajoute les versions publiees pendant qu elle est payee, et la licence les
+// garde ensuite (check_my_license dans Supabase). Une NOUVELLE fonctionnalite porte le
+// numero de la version qui l apporte :
+//   if (fonctionOuverte(license, "1.1.0")) { ...nouveaute... }
+// Les corrections de bugs et de securite ne passent JAMAIS par ce verrou : elles sont pour tous.
+// Publier une version : scripts/publier_version.sql dans le SQL Editor de Supabase.
+
+// "1.2.0" -> [1, 2, 0], compare nombre par nombre (1.10.0 apres 1.9.0).
+export function versionNum(v) {
+  const morceaux = String(v || "").replace(/[^0-9.]/g, "").split(".").filter((x) => x.length > 0);
+  return morceaux.length > 0 ? morceaux.map((x) => parseInt(x, 10)) : [0];
+}
+
+// a est-elle au moins aussi recente que b ?
+export function versionAuMoins(a, b) {
+  const x = versionNum(a);
+  const y = versionNum(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const p = i < x.length ? x[i] : -1;
+    const q = i < y.length ? y[i] : -1;
+    if (p > q) return true;
+    if (p < q) return false;
+  }
+  return true;
+}
+
+// La nouveaute publiee en versionRequise est-elle ouverte pour cette licence ?
+export function fonctionOuverte(license, versionRequise) {
+  if (license === null || license === undefined) return false;
+  if ((license.status === "ok") === false) return false;
+  return versionAuMoins(license.max_version, versionRequise);
+}

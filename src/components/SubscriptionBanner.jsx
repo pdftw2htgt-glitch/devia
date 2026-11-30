@@ -12,7 +12,7 @@ export default function SubscriptionBanner({ license }) {
       <div style={styles.warning}>
         <strong>Abonnement de maintenance expire</strong>
         {" "}&mdash; Tu utilises la version {license.max_version}.
-        Renouvelle ton abonnement pour acceder aux derniers updates et corrections.
+        Les corrections restent incluses ; reprends la maintenance pour recevoir les nouvelles fonctionnalites.
       </div>
     );
   }
@@ -22,7 +22,7 @@ export default function SubscriptionBanner({ license }) {
     return (
       <div style={styles.info}>
         Une nouvelle version de DEVIA est disponible (v{license.latest_version}).
-        Souscris a un abonnement de maintenance pour y acceder.
+        Souscris a la maintenance pour recevoir ses nouvelles fonctionnalites.
       </div>
     );
   }
