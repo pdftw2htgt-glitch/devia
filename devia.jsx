@@ -617,11 +617,14 @@ function calculerSectionsCharpente(metreAgrege, params, sk) {
   // 4 PANS : la portee qui gouverne n est pas la longueur du batiment. Les pannes vont
   // d un aretier a l autre en passant sur les fermes ; la plus grande travee est donc le
   // max entre l entraxe des fermes et la distance du dernier bout de faitage au coin.
-  const reculSec = Math.min(LG_BAT_SEC / 2, (L_BAT_SEC - 0.6) / 2);
-  const LfaitSec = Math.max(0.4, L_BAT_SEC - 2 * reculSec);
+  // Faitage le long de la plus GRANDE dimension (le dessin tourne le toit quand la largeur
+  // depasse la longueur, 03/12) : le calcul lit les memes dimensions que le dessin.
+  const L4Sec = Math.max(L_BAT_SEC, LG_BAT_SEC), lg4Sec = Math.min(L_BAT_SEC, LG_BAT_SEC);
+  const reculSec = Math.min(lg4Sec / 2, (L4Sec - 0.6) / 2);
+  const LfaitSec = Math.max(0.4, L4Sec - 2 * reculSec);
   const entraxe4Pans = Math.max(
     LfaitSec / Math.max(1, Math.round(LfaitSec / 3.0)),
-    (L_BAT_SEC - LfaitSec) / 2
+    (L4Sec - LfaitSec) / 2
   );
   // Carport 2 et 4 pans : ses portiques sont au meme rythme que ceux du hangar.
   // Le carport 1 PAN garde son ancien dimensionnement, sinon les devis deja chiffres
@@ -1083,6 +1086,45 @@ function refsStockPourSection(bMm, hMm) {
 }
 
 function buildScene3D(scene, params, opts) {
+  // ===== 4 PANS PLUS LARGE QUE LONG : LE FAITAGE TOURNE (03/12) =====
+  // draw4Pans pose son faitage le long de X, la longueur. Quand la largeur est plus grande,
+  // on construit le meme toit longueur et largeur echangees, puis on le tourne d un quart de
+  // tour autour de la verticale : l emprise reste celle saisie, le faitage suit la grande
+  // dimension. Rotation de +90 degres : x devient z, z devient -x.
+  const tourne4Pans = (params.type_projet === "4_pans")
+    && (Number(params.largeur || 6) > Number(params.longueur || 8) + 0.001)
+    && (((opts && opts._faitageTourne) === true) === false);
+  if (tourne4Pans) {
+    const grpT = new THREE.Group();
+    // Depasse : masque avant (x+) / arriere (x-) / gauche (z+) / droite (z-), relu dans le
+    // repere tourne : avant <- droite, arriere <- gauche, gauche <- avant, droite <- arriere.
+    const mT = String(params.debord_cotes || "1111");
+    const mskT = mT.charAt(3) + mT.charAt(2) + mT.charAt(0) + mT.charAt(1);
+    // Mur de jonction retire (assemblage) : la face du monde devient la suivante dans l ordre
+    // pignon droit (x+), gouttereau avant (z+), pignon gauche (x-), gouttereau arriere (z-).
+    const FACES_T = ["pignon_droit", "gouttereau_avant", "pignon_gauche", "gouttereau_arriere"];
+    const optsT = { ...(opts || {}), _faitageTourne: true };
+    const iFace = FACES_T.indexOf((opts && opts.sansMurFace) || "");
+    if (iFace >= 0) optsT.sansMurFace = FACES_T[(iFace + 1) % 4];
+    const resT = buildScene3D(grpT, { ...params, longueur: params.largeur, largeur: params.longueur, debord_cotes: mskT }, optsT);
+    grpT.rotation.y = Math.PI / 2;
+    grpT.updateMatrixWorld(true);
+    scene.add(grpT);
+    const qT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+    (resT.metre || []).forEach((pT) => {
+      if (Array.isArray(pT.pos) === false) return;
+      const vT = new THREE.Vector3(pT.pos[0], pT.pos[1], pT.pos[2]).applyQuaternion(qT);
+      pT.pos = [vT.x, vT.y, vT.z];
+      const qP = new THREE.Quaternion();
+      if (pT.quat) qP.set(pT.quat[0], pT.quat[1], pT.quat[2], pT.quat[3]);
+      else if (pT.rot) qP.setFromEuler(new THREE.Euler(pT.rot[0] || 0, pT.rot[1] || 0, pT.rot[2] || 0, "XYZ"));
+      qP.premultiply(qT);
+      pT.quat = [qP.x, qP.y, qP.z, qP.w];
+      pT.rot = null;
+    });
+    console.log("[DEVIA] 4 pans plus large que long : faitage tourne de 90 degres");
+    return resT;
+  }
   const L = params.longueur || 8;
   const lg = params.largeur || 6;
   const Ht = params.hauteur || 3;
@@ -2344,7 +2386,7 @@ function buildScene3D(scene, params, opts) {
   // s il en a la place, sinon il part plus bas et passe DESSOUS avant de monter.
   // yMH, yMB : dessus et dessous de la moise a ce poteau (null : pas de moise).
   // ep : jamais plus large que le poteau ni que la piece qui recoit la tete.
-  const addLienContrevent = (xP, zP, yTete, yMH, yMB, potB, liB, liH, enB, ep) => {
+  const addLienContrevent = (xP, zP, yTete, yMH, yMB, potB, largMoise, liH, enB, ep) => {
     const sIn = (xP < 0) ? 1 : -1;
     const az = (sIn > 0) ? Math.PI / 2 : -Math.PI / 2;
     const u0 = potB / 2;                     // face du poteau
@@ -2352,9 +2394,9 @@ function buildScene3D(scene, params, opts) {
     const JEU = 0.02;
     let y0 = yTete - 0.70;                   // 70 cm de portee horizontale, a 45 degres
     if ((yMH === null) === false) {
-      // La joue interieure de la moise occupe u de liB/2 a liB/2 + enB.
-      const yMiniDessus = yMH + JEU + k - Math.max(0, liB / 2 - u0);
-      const yMaxiDessous = yMB - JEU - k - (liB / 2 + enB - u0);
+      // La joue interieure de la moise occupe u de largMoise/2 a largMoise/2 + enB.
+      const yMiniDessus = yMH + JEU + k - Math.max(0, largMoise / 2 - u0);
+      const yMaxiDessous = yMB - JEU - k - (largMoise / 2 + enB - u0);
       if (y0 < yMiniDessus) {
         // Pas la place des 70 cm au dessus : un lien plus court au dessus s il garde au
         // moins 45 cm de portee, sinon il passe dessous (2 pans etroit : 1,30 m sinon).
@@ -3217,7 +3259,10 @@ setPiece("Chevron");
     }
     zEntG = zEntG + sG * pw / 2;                          // jusqu au nu exterieur de la panne
     const zEntP = zEgP - sG * pw / 2;                      // jusqu au nu exterieur de la sabliere
-    const xMoise = liB / 2 + enB / 2;
+    // Les joues serrent le poteau B (250) et le lien (200) : elles se calent sur le plus
+    // large, sinon elles entraient de 25 mm dans le poteau.
+    const largeurMoise = Math.max(liB, potB);
+    const xMoise = largeurMoise / 2 + enB / 2;
 
     drawDalleBeton(L, lg, 0.3);
 
@@ -3295,8 +3340,8 @@ setPiece("Chevron");
     setPiece("Lien");
     const epLc2 = Math.min(liB, potB, pw);
     [xs[0], xs[xs.length - 1]].forEach((x) => {
-      addLienContrevent(x, zEgG, yPanG(zEgG) - ph / 2, null, null, potB, liB, liH, enB, epLc2);
-      addLienContrevent(x, zFait, ySousFait, yEntraitHaut, yEntraitBas, potB, liB, liH, enB, epLc2);
+      addLienContrevent(x, zEgG, yPanG(zEgG) - ph / 2, null, null, potB, largeurMoise, liH, enB, epLc2);
+      addLienContrevent(x, zFait, ySousFait, yEntraitHaut, yEntraitBas, potB, largeurMoise, liH, enB, epLc2);
     });
 
     // PANNES : sabliere du grand pan dans l encoche du poteau A, sabliere du petit pan
@@ -3869,7 +3914,10 @@ setPiece("Chevron");
     const zCroise = -lg / 2 + 0.5 * pasPanne;
     const yEntraitHaut = Math.min(yLigne(zCroise), yPanne(-lg / 2) - ph / 2);
     const yEntraitBas = yEntraitHaut - enH;
-    const xMoise = liB / 2 + enB / 2;                  // joue collee au flanc du lien
+    // Joues collees au flanc du poteau (250), la plus large des pieces serrees : calees sur
+    // le lien (200), elles entraient de 25 mm dans chaque poteau.
+    const largeurMoise = Math.max(liB, potB, arB);
+    const xMoise = largeurMoise / 2 + enB / 2;
 
     drawDalleBeton(L, lg, 0.3);
 
@@ -3932,8 +3980,8 @@ setPiece("Chevron");
     setPiece("Lien");
     const epLc1 = Math.min(liB, potB, pw);
     [xs[0], xs[xs.length - 1]].forEach((x) => {
-      addLienContrevent(x, -lg / 2, yPanne(-lg / 2) - ph / 2, yEntraitHaut, yEntraitBas, potB, liB, liH, enB, epLc1);
-      addLienContrevent(x, lg / 2, yPanne(lg / 2) - ph / 2, yEntraitHaut, yEntraitBas, potB, liB, liH, enB, epLc1);
+      addLienContrevent(x, -lg / 2, yPanne(-lg / 2) - ph / 2, yEntraitHaut, yEntraitBas, potB, largeurMoise, liH, enB, epLc1);
+      addLienContrevent(x, lg / 2, yPanne(lg / 2) - ph / 2, yEntraitHaut, yEntraitBas, potB, largeurMoise, liH, enB, epLc1);
     });
 
     // PANNES : sabliere en bas, faitiere en haut, intermediaires entre les deux,
@@ -5484,7 +5532,8 @@ setPiece("Echantignole");
     // que le dessous de la sabliere.
     const yEntraitHaut = Math.min(yLigne(zCroise), yPanne(zSab) - ph / 2);
     const yEntraitBas = yEntraitHaut - enH;
-    const xMoise = liB / 2 + enB / 2;
+    // Joues contre le poteau (200) et non contre le lien (160) : elles y entraient de 20 mm.
+    const xMoise = Math.max(liB, potB, arB) / 2 + enB / 2;
     const dPied = Math.min(0.6, Math.max(0.3, Ht * 0.25));
     const yPiedLien = yEntraitBas - dPied;
 
