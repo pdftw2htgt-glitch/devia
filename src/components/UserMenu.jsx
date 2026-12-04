@@ -39,9 +39,9 @@ export default function UserMenu({ user, license, avatarUrl }) {
       <div ref={menuRef} style={{ position: "relative" }}>
         <button onClick={() => setOpen(!open)} title="Mon compte"
           style={{
-            background: avatarUrl ? "transparent" : "linear-gradient(135deg, rgba(240, 192, 64, 0.9) 0%, rgba(224, 160, 32, 0.9) 100%)",
-            border: avatarUrl ? "2px solid rgba(240, 192, 64, 0.5)" : "1px solid rgba(255, 255, 255, 0.1)",
-            color: "#0a0a0a",
+            background: avatarUrl ? "transparent" : "#334155",
+            border: avatarUrl ? "2px solid #475569" : "1px solid #475569",
+            color: "#f1f5f9",
             width: 34,
             height: 34,
             borderRadius: "50%",
@@ -53,7 +53,7 @@ export default function UserMenu({ user, license, avatarUrl }) {
             fontSize: 12,
             letterSpacing: "0.01em",
             transition: "all 0.15s",
-            boxShadow: open ? "0 4px 14px rgba(240, 192, 64, 0.35)" : "0 2px 8px rgba(0, 0, 0, 0.25)",
+            boxShadow: open ? "none" : "0 2px 8px rgba(0, 0, 0, 0.25)",
             padding: 0,
             overflow: "hidden"
           }}
@@ -69,11 +69,11 @@ export default function UserMenu({ user, license, avatarUrl }) {
             position: "absolute",
             top: "calc(100% + 8px)",
             right: 0,
-            background: "rgba(22, 25, 35, 0.96)",
-            backdropFilter: "blur(24px) saturate(140%)",
-            WebkitBackdropFilter: "blur(24px) saturate(140%)",
+            background: "rgba(22, 32, 50, 0.96)",
+            
+            
             border: "1px solid rgba(255, 255, 255, 0.08)",
-            borderRadius: 14,
+            borderRadius: 10,
             padding: 6,
             minWidth: 280,
             boxShadow: "0 12px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255,255,255,0.04) inset",
@@ -86,15 +86,15 @@ export default function UserMenu({ user, license, avatarUrl }) {
               <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
                 <div style={{
                   width: 36, height: 36,
-                  background: avatarUrl ? "transparent" : "linear-gradient(135deg, #f0c040 0%, #e0a020 100%)",
-                  border: avatarUrl ? "2px solid rgba(240, 192, 64, 0.4)" : "none",
+                  background: avatarUrl ? "transparent" : "#334155",
+                  border: avatarUrl ? "2px solid #475569" : "none",
                   borderRadius: "50%",
                   display: "flex", alignItems: "center", justifyContent: "center",
                   fontWeight: 700,
                   fontSize: 13,
-                  color: "#0a0a0a",
+                  color: "#f1f5f9",
                   flexShrink: 0,
-                  boxShadow: "0 2px 8px rgba(240, 192, 64, 0.2)",
+                  boxShadow: "none",
                   overflow: "hidden"
                 }}>
                   {avatarUrl ? (
@@ -103,14 +103,14 @@ export default function UserMenu({ user, license, avatarUrl }) {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{
-                    color: "#e8eaf2",
+                    color: "#f1f5f9",
                     fontSize: 12,
                     fontWeight: 600,
                     whiteSpace: "nowrap",
                     overflow: "hidden",
                     textOverflow: "ellipsis"
                   }}>{user?.email}</div>
-                  <div style={{ color: "#7a7d92", fontSize: 10, marginTop: 2 }}>Compte connecte</div>
+                  <div style={{ color: "#8391a7", fontSize: 10, marginTop: 2 }}>Compte connecte</div>
                 </div>
               </div>
             </div>
@@ -124,14 +124,14 @@ export default function UserMenu({ user, license, avatarUrl }) {
               }}>
                 {license?.license_key && (
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <span style={{ color: "#7a7d92", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 500 }}>Licence</span>
-                    <span style={{ color: "#e8eaf2", fontSize: 11, fontFamily: "Menlo, monospace", fontWeight: 600 }}>{license.license_key}</span>
+                    <span style={{ color: "#8391a7", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 500 }}>Licence</span>
+                    <span style={{ color: "#f1f5f9", fontSize: 11, fontFamily: "Menlo, monospace", fontWeight: 600 }}>{license.license_key}</span>
                   </div>
                 )}
                 {license?.max_version && (
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <span style={{ color: "#7a7d92", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 500 }}>Version</span>
-                    <span style={{ color: "#e8eaf2", fontSize: 11, fontWeight: 600 }}>{license.max_version}</span>
+                    <span style={{ color: "#8391a7", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 500 }}>Version</span>
+                    <span style={{ color: "#f1f5f9", fontSize: 11, fontWeight: 600 }}>{license.max_version}</span>
                   </div>
                 )}
               </div>
@@ -149,7 +149,7 @@ export default function UserMenu({ user, license, avatarUrl }) {
                   fontSize: 13,
                   fontWeight: 500,
                   cursor: "pointer",
-                  borderRadius: 8,
+                  borderRadius: 6,
                   display: "flex",
                   alignItems: "center",
                   gap: 9,
@@ -182,11 +182,11 @@ export default function UserMenu({ user, license, avatarUrl }) {
         }}
         onClick={(e) => { if (e.target === e.currentTarget) setConfirmLogout(false); }}>
           <div style={{
-            background: "rgba(22, 25, 35, 0.95)",
-            backdropFilter: "blur(24px) saturate(140%)",
-            WebkitBackdropFilter: "blur(24px) saturate(140%)",
+            background: "rgba(22, 32, 50, 0.95)",
+            
+            
             border: "1px solid rgba(255, 255, 255, 0.08)",
-            borderRadius: 20,
+            borderRadius: 12,
             padding: 28,
             maxWidth: 420,
             width: "100%",
@@ -194,19 +194,19 @@ export default function UserMenu({ user, license, avatarUrl }) {
           }}>
             <div style={{ display: "flex", alignItems: "start", gap: 14, marginBottom: 20 }}>
               <div style={{
-                width: 40, height: 40, borderRadius: 10,
-                background: "rgba(240, 192, 64, 0.1)",
-                border: "1px solid rgba(240, 192, 64, 0.25)",
+                width: 40, height: 40, borderRadius: 6,
+                background: "rgba(245, 158, 11, 0.1)",
+                border: "1px solid rgba(245, 158, 11, 0.25)",
                 display: "flex", alignItems: "center", justifyContent: "center",
                 flexShrink: 0
               }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f0c040" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
                 </svg>
               </div>
               <div>
-                <h2 style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.015em", marginBottom: 4, color: "#f5f6fa" }}>Se deconnecter ?</h2>
-                <div style={{ color: "#9ca0b8", fontSize: 13, lineHeight: 1.55 }}>
+                <h2 style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.015em", marginBottom: 4, color: "#f1f5f9" }}>Se deconnecter ?</h2>
+                <div style={{ color: "#a3b1c4", fontSize: 13, lineHeight: 1.55 }}>
                   Vous devrez vous reconnecter avec votre licence pour acceder a DEVIA.
                 </div>
               </div>
@@ -217,8 +217,8 @@ export default function UserMenu({ user, license, avatarUrl }) {
                 style={{
                   background: "rgba(255, 255, 255, 0.04)",
                   border: "1px solid rgba(255, 255, 255, 0.06)",
-                  color: "#e8eaf2",
-                  borderRadius: 10,
+                  color: "#f1f5f9",
+                  borderRadius: 6,
                   padding: "10px 18px",
                   fontSize: 13,
                   fontWeight: 500,
@@ -231,7 +231,7 @@ export default function UserMenu({ user, license, avatarUrl }) {
                   background: "#ef4444",
                   border: "1px solid #ef4444",
                   color: "#fff",
-                  borderRadius: 10,
+                  borderRadius: 6,
                   padding: "10px 18px",
                   fontSize: 13,
                   fontWeight: 600,

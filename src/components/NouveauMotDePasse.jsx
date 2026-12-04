@@ -70,23 +70,23 @@ export default function NouveauMotDePasse({ email, onFini }) {
 const s = {
   page: {
     minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
-    background: "#1a1a2e", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", padding: 16,
+    background: "#0f172a", fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", padding: 16,
   },
   carte: {
-    width: "100%", maxWidth: 400, background: "#fff", borderRadius: 14, padding: "32px 28px",
+    width: "100%", maxWidth: 400, background: "#fff", borderRadius: 10, padding: "32px 28px",
     boxShadow: "0 12px 40px rgba(0,0,0,0.35)",
   },
-  logo: { fontWeight: 800, fontSize: 22, letterSpacing: 1, color: "#1a1a2e", marginBottom: 6 },
-  titre: { fontSize: 18, fontWeight: 600, color: "#1a1a2e", margin: "0 0 18px" },
+  logo: { fontWeight: 800, fontSize: 22, letterSpacing: 1, color: "#0f172a", marginBottom: 6 },
+  titre: { fontSize: 18, fontWeight: 600, color: "#0f172a", margin: "0 0 18px" },
   texte: { fontSize: 14, color: "#555", lineHeight: 1.5, margin: "0 0 16px" },
   label: { display: "block", fontSize: 13, color: "#555", marginBottom: 6 },
   champ: {
-    width: "100%", boxSizing: "border-box", padding: "11px 12px", fontSize: 15, border: "1px solid #d0d0d8",
-    borderRadius: 8, marginBottom: 14,
+    width: "100%", boxSizing: "border-box", padding: "11px 12px", fontSize: 15, border: "1px solid #c9d3df",
+    borderRadius: 6, marginBottom: 14,
   },
   erreur: { fontSize: 13, color: "#c33", margin: "0 0 12px" },
   bouton: {
     width: "100%", padding: "12px 0", fontSize: 15, fontWeight: 600, color: "#fff", background: "#4a6cf7",
-    border: "none", borderRadius: 8, cursor: "pointer",
+    border: "none", borderRadius: 6, cursor: "pointer",
   },
 };
