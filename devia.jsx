@@ -3259,9 +3259,11 @@ setPiece("Chevron");
     }
     zEntG = zEntG + sG * pw / 2;                          // jusqu au nu exterieur de la panne
     const zEntP = zEgP - sG * pw / 2;                      // jusqu au nu exterieur de la sabliere
-    // Les joues serrent le poteau B (250) et le lien (200) : elles se calent sur le plus
-    // large, sinon elles entraient de 25 mm dans le poteau.
-    const largeurMoise = Math.max(liB, potB);
+    // Les joues serrent l arbaletrier du grand pan et les liens : elles se calent sur eux
+    // et s ENTAILLENT de 25 mm dans le poteau B, plus large (Mathis, 04/12 : calees contre
+    // le poteau, elles ne touchaient plus l arbaletrier et le lien du petit pan ne butait
+    // plus sous la moise).
+    const largeurMoise = liB;
     const xMoise = largeurMoise / 2 + enB / 2;
 
     drawDalleBeton(L, lg, 0.3);
