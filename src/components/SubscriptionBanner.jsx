@@ -3,6 +3,9 @@
 
 import React from "react";
 
+// Mon compte sur le site : c est la que s achetent la maintenance et la mise a niveau.
+const URL_COMPTE = "https://devia-site.fr/compte";
+
 export default function SubscriptionBanner({ license }) {
   if (!license || license.status !== "ok") return null;
 
@@ -12,7 +15,8 @@ export default function SubscriptionBanner({ license }) {
       <div style={styles.warning}>
         <strong>Abonnement de maintenance expire</strong>
         {" "}&mdash; Tu utilises la version {license.max_version}.
-        Les corrections restent incluses ; reprends la maintenance pour recevoir les nouvelles fonctionnalites.
+        Les corrections restent incluses. Pour les nouvelles fonctionnalites : reprends la maintenance
+        ou achete une mise a niveau dans <a href={URL_COMPTE} target="_blank" rel="noopener noreferrer" style={styles.lien}>ton compte</a>.
       </div>
     );
   }
@@ -22,7 +26,8 @@ export default function SubscriptionBanner({ license }) {
     return (
       <div style={styles.info}>
         Une nouvelle version de DEVIA est disponible (v{license.latest_version}).
-        Souscris a la maintenance pour recevoir ses nouvelles fonctionnalites.
+        Pour l&apos;avoir : souscris a la maintenance ou achete la mise a niveau dans{" "}
+        <a href={URL_COMPTE} target="_blank" rel="noopener noreferrer" style={styles.lien}>ton compte</a>.
       </div>
     );
   }
@@ -32,6 +37,7 @@ export default function SubscriptionBanner({ license }) {
 }
 
 const styles = {
+  lien: { color: "inherit", textDecoration: "underline", fontWeight: 600 },
   warning: {
     background: "#fff3cd",
     color: "#856404",
