@@ -15,8 +15,13 @@ export default function SubscriptionBanner({ license }) {
       <div style={styles.warning}>
         <strong>Abonnement de maintenance expire</strong>
         {" "}&mdash; Tu utilises la version {license.max_version}.
-        Les corrections restent incluses. Pour les nouvelles fonctionnalites : reprends la maintenance
-        ou achete une mise a niveau dans <a href={URL_COMPTE} target="_blank" rel="noopener noreferrer" style={styles.lien}>ton compte</a>.
+        Les corrections restent incluses ; reprends la maintenance pour recevoir les nouvelles fonctionnalites.
+        {license.has_updates_available ? (
+          <>
+            {" "}La version {license.latest_version} est sortie : tu peux aussi l&apos;acheter en mise a niveau dans{" "}
+            <a href={URL_COMPTE} target="_blank" rel="noopener noreferrer" style={styles.lien}>ton compte</a>.
+          </>
+        ) : null}
       </div>
     );
   }
