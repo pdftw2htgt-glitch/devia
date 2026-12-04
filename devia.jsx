@@ -3318,10 +3318,20 @@ setPiece("Chevron");
       // Sous le poteau B : il reprend le grand pan et se fait serrer par la moise.
       const zTb = zFait + sG * 0.45 * lgG;
       addLienCoupe(x, liB, zFait + sG * potB / 2, yEntraitBas - dPied, zTb, yG(zTb), liH, -sG * tanP, "Lien");
-      // Et un second DE L AUTRE COTE du meme poteau : il va buter sous l entrait et
-      // c est lui qui epaule le porte-a-faux du petit pan.
-      const zTc = zFait - sG * (dPied + potB / 2);
-      addLienCoupe(x, liB, zFait - sG * potB / 2, yEntraitBas - dPied, zTc, yEntraitBas, liH, 0, "Lien");
+      // Et un second DE L AUTRE COTE du meme poteau : il epaule le porte-a-faux du petit pan.
+      // Il traverse la moise, qui le serre au passage, et porte a plat SOUS L ARBALETRIER
+      // du petit pan (Mathis, 04/12 : il butait sous la moise). Tete a environ 45 degres,
+      // coupee parallele au rampant. Pres de l egout, l arbaletrier du petit pan passe entre
+      // les joues comme le lien : la tete peut s y appuyer a la hauteur de la moise.
+      // Sans la place (petit pan minuscule), il garde son appui sous la moise.
+      const zPiedC = zFait - sG * potB / 2, yPiedC = yEntraitBas - dPied;
+      const dC = Math.min((yP(zPiedC) - yPiedC) / (1 + tanP), Math.abs(zP2 - zPiedC) - pw);
+      const zTc = zPiedC - sG * dC;
+      if ((dC > 0.15) && (yP(zTc) > yPiedC + 0.30)) {
+        addLienCoupe(x, liB, zPiedC, yPiedC, zTc, yP(zTc), liH, sG * tanP, "Lien");
+      } else {
+        addLienCoupe(x, liB, zPiedC, yPiedC, zFait - sG * (dPied + potB / 2), yEntraitBas, liH, 0, "Lien");
+      }
     });
 
     setPiece("Entrait");
