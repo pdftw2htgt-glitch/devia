@@ -7296,7 +7296,7 @@ const themes = {
     btnPrimText: "#0f172a",
   },
   light: {
-    bgRoot: "#f1f5f9",
+    bgRoot: "#e2e8f0",
     bgPage: "transparent",
     headerBg: "#ffffff",
     headerBorder: "#e2e8f0",
@@ -16175,7 +16175,7 @@ function DeviaAuthGate() {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: (function () { try { return localStorage.getItem("devia_theme") === "dark" ? "#0f172a" : "#f1f5f9"; } catch (e) { return "#f1f5f9"; } })(),
+        background: (function () { try { return localStorage.getItem("devia_theme") === "dark" ? "#0f172a" : "#e2e8f0"; } catch (e) { return "#e2e8f0"; } })(),
         color: (function () { try { return localStorage.getItem("devia_theme") === "dark" ? "#f1f5f9" : "#0f172a"; } catch (e) { return "#0f172a"; } })(),
         fontFamily: "-apple-system, sans-serif",
         fontSize: "14px",
