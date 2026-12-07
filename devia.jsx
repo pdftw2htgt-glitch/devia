@@ -3317,7 +3317,18 @@ setPiece("Chevron");
       addLienCoupe(x, liB, zEgG - sG * potB / 2, yG(zEgG) - 0.75, zTa, yG(zTa), liH, -sG * tanP, "Lien");
       // Sous le poteau B : il reprend le grand pan et se fait serrer par la moise.
       const zTb = zFait + sG * 0.45 * lgG;
-      addLienCoupe(x, liB, zFait + sG * potB / 2, yEntraitBas - dPied, zTb, yG(zTb), liH, -sG * tanP, "Lien");
+      const zPiedB = zFait + sG * potB / 2, yPiedB = yEntraitBas - dPied;
+      if (yG(zTb) > yPiedB + 0.30) {
+        addLienCoupe(x, liB, zPiedB, yPiedB, zTb, yG(zTb), liH, -sG * tanP, "Lien");
+      } else {
+        // Faitage decale vers un bord : a 45 % du grand pan, l arbaletrier passe a peine
+        // au-dessus du pied, voire dessous (8x6 a 45 deg, faitage 25 % : le lien descendait
+        // et finissait 1,61 m sous l arbaletrier, 06/12). Meme regle que le lien du petit
+        // pan : il monte a 45 degres et porte a plat sous l arbaletrier.
+        const dB = (yG(zPiedB) - yPiedB) / (1 + tanP);
+        const zTb45 = zPiedB + sG * dB;
+        addLienCoupe(x, liB, zPiedB, yPiedB, zTb45, yG(zTb45), liH, -sG * tanP, "Lien");
+      }
       // Et un second DE L AUTRE COTE du meme poteau : il epaule le porte-a-faux du petit pan.
       // Il traverse la moise, qui le serre au passage, et porte a plat SOUS L ARBALETRIER
       // du petit pan (Mathis, 04/12 : il butait sous la moise). Tete a environ 45 degres,
@@ -6841,12 +6852,12 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
   const margin = 15;
   let y = 0; // position verticale courante
 
-  // Couleurs
-  const C_OR = [240, 192, 64];        // or DEVIA
-  const C_NOIR = [25, 28, 38];        // noir profond
-  const C_TEXTE = [44, 44, 44];       // texte principal
-  const C_GRIS = [120, 120, 130];     // gris secondaire
-  const C_GRIS_LIGHT = [220, 220, 225]; // gris clair (separateurs)
+  // Couleurs (ardoise + ambre, comme le site)
+  const C_OR = [245, 158, 11];        // ambre DEVIA (accents, TOTAL TTC)
+  const C_NOIR = [15, 23, 42];        // ardoise fonce (bandeau, en-tete du tableau)
+  const C_TEXTE = [30, 41, 59];       // texte principal
+  const C_GRIS = [100, 116, 139];     // gris ardoise secondaire
+  const C_GRIS_LIGHT = [226, 232, 240]; // gris clair (separateurs)
 
   // Formatage montants : remplace les espaces insecables (U+202F/U+00A0) que jsPDF rend mal
   const fmtEUR = (n) => (Number(n) || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, " ") + " EUR";
@@ -6862,7 +6873,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
   doc.text("DEVIA", margin, 13);
   doc.setFontSize(6.5);
   doc.setFont("helvetica", "normal");
-  doc.setTextColor(180, 180, 190);
+  doc.setTextColor(148, 163, 184);
   doc.text("Devis charpente IA", margin, 18);
 
   // Bloc droit : numero devis + date
@@ -6876,7 +6887,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
   doc.text("DEVIS " + numDevis, pageW - margin, 12, { align: "right" });
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");
-  doc.setTextColor(200, 200, 210);
+  doc.setTextColor(203, 213, 225);
   doc.text("Date : " + dateDevis, pageW - margin, 19, { align: "right" });
   doc.text("Valide jusqu'au : " + dateValid, pageW - margin, 25, { align: "right" });
 
@@ -7026,7 +7037,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
       corps.push([{
         content: cat.toUpperCase(),
         colSpan: 5,
-        styles: { fillColor: [245, 245, 247], textColor: [90, 90, 100], fontStyle: "bold", fontSize: 8 }
+        styles: { fillColor: [241, 245, 249], textColor: [71, 85, 105], fontStyle: "bold", fontSize: 8 }
       }]);
       lignes.forEach((p) => corps.push(ligneDetail(p)));
       const totalCat = lignes.reduce((acc, p) => acc + (Number(p.totalHT) || 0), 0);
@@ -7044,13 +7055,13 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
       tableBody.push([{
         content: "OUVRAGE " + (oi + 1) + (desc ? " - " + desc : ""),
         colSpan: 5,
-        styles: { fillColor: [240, 192, 64], textColor: [25, 28, 38], fontStyle: "bold", fontSize: 8.5 }
+        styles: { fillColor: [226, 232, 240], textColor: [15, 23, 42], fontStyle: "bold", fontSize: 8.5 }
       }]);
       lignesParCategorie(ouv.postes || [], tableBody);
       const sousHT = (ouv.postes || []).reduce((acc, p) => acc + (Number(p.totalHT) || 0), 0);
       tableBody.push([
-        { content: "Sous-total Ouvrage " + (oi + 1), colSpan: 4, styles: { halign: "right", fontStyle: "bold", textColor: [25, 28, 38], fillColor: [250, 242, 214] } },
-        { content: fmtEUR(sousHT), styles: { halign: "right", fontStyle: "bold", fillColor: [250, 242, 214] } }
+        { content: "Sous-total Ouvrage " + (oi + 1), colSpan: 4, styles: { halign: "right", fontStyle: "bold", textColor: [15, 23, 42], fillColor: [241, 245, 249] } },
+        { content: fmtEUR(sousHT), styles: { halign: "right", fontStyle: "bold", fillColor: [241, 245, 249] } }
       ]);
     });
   } else {
@@ -7060,7 +7071,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
 
   autoTable(doc, {
     startY: y,
-    head: [["Designation", "Pieces", "Qte", "Unite", "Montant HT"]],
+    head: [["Designation", { content: "Pieces", styles: { halign: "right" } }, { content: "Qte", styles: { halign: "right" } }, { content: "Unite", styles: { halign: "center" } }, { content: "Montant HT", styles: { halign: "right" } }]],
     body: tableBody,
     theme: "striped",
     styles: {
@@ -7073,17 +7084,17 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
     },
     headStyles: {
       fillColor: C_NOIR,
-      textColor: C_OR,
+      textColor: [255, 255, 255],
       fontStyle: "bold",
       fontSize: 9,
       cellPadding: 4
     },
     alternateRowStyles: {
-      fillColor: [248, 248, 250]
+      fillColor: [248, 250, 252]
     },
     columnStyles: {
-      0: { cellWidth: 84 },
-      1: { cellWidth: 16, halign: "right" },
+      0: { cellWidth: 80 },
+      1: { cellWidth: 20, halign: "right" },
       2: { cellWidth: 18, halign: "right" },
       3: { cellWidth: 20, halign: "center" },
       4: { cellWidth: 42, halign: "right", fontStyle: "bold" }
@@ -7262,6 +7273,9 @@ const ZONES_DB = {
 };
 
 // ====== Interrupteur global mode clair (assombrit les couleurs codees en dur) ======
+// Marque "important" des regles CSS du telephone (il faut passer devant les styles
+// en ligne), ecrit sans le caractere lui-meme comme le reste du code ajoute.
+const IMPORTANT_CSS = " " + String.fromCharCode(33) + "important";
 var MODE_CLAIR = false;
 function cl(sombre, clair) { return MODE_CLAIR ? clair : sombre; }
 
@@ -7870,6 +7884,18 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
   const td = { padding: "9px 10px", fontSize: 13, color: cl("#e2e8f0", "#334155"), borderBottom: cl("1px solid rgba(255,255,255,0.04)", "1px solid rgba(15, 23, 42, 0.08)"), fontVariantNumeric: "tabular-nums" };
 
   const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  // Pieces porteuses que le calcul EC5 aurait du dimensionner. Quand il ne trouve aucune
+  // section du catalogue, le dessin garde sa section par defaut : on le dit au lieu de
+  // l afficher comme un simple "-" (meme rendu qu un liteau jusqu ici).
+  const PIECES_PORTEUSES_EC5 = ["Chevron", "Panne", "Panne faitiere", "Sabliere", "Arbaletrier", "Entrait",
+    "Ferme", "Poteau", "Poincon", "Contrefiche", "Aretier", "Empannon", "Empannon de croupe",
+    "Solive", "Solive balcon", "Porteuse", "Poutre porteuse", "Muraillere"];
+  const sansSectionEC5 = (nom) => {
+    const dm = secsRef[nom];
+    return dm === undefined || dm.mini === undefined || dm.conseillee === undefined;
+  };
+  const piecesNonCalculees = [...new Set(data.groupes.map((g) => g.nom))]
+    .filter((nom) => PIECES_PORTEUSES_EC5.indexOf(nom) >= 0 && sansSectionEC5(nom));
 
   return (
     <div>
@@ -7884,6 +7910,14 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
       {/* Tableau de metre */}
       <div style={card}>
         <div style={{ fontSize: 14, fontWeight: 600, color: cl("#f1f5f9", "#0f172a"), marginBottom: 10 }}>Metre detaille</div>
+        {piecesNonCalculees.length > 0 ? (
+          <div style={{ marginBottom: 12, padding: "10px 12px", borderRadius: 6, fontSize: 12.5, lineHeight: 1.5,
+            background: cl("rgba(245, 158, 11, 0.08)", "#fffbeb"), border: cl("1px solid rgba(245, 158, 11, 0.35)", "1px solid #fcd34d"),
+            color: cl("#fde68a", "#92400e") }}>
+            <div style={{ fontWeight: 700, marginBottom: 2 }}>Section non calculée : {piecesNonCalculees.join(", ")}</div>
+            <div>Le calcul EC5 de DEVIA ne trouve aucune section du catalogue qui tienne pour {piecesNonCalculees.length > 1 ? "ces pièces" : "cette pièce"}. La section dessinée n'est donc pas vérifiée par le calcul : faites-la valider avant exécution.</div>
+          </div>
+        ) : null}
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
@@ -7911,7 +7945,7 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
                   <td style={{ ...td, textAlign: "right", fontSize: 12 }}>{(() => {
                     // Moteur unique : memes sections que la 3D et le devis (calculerSectionsCharpente)
                     const dim = secsRef[g.nom];
-                    if (dim === undefined || dim.mini === undefined || dim.conseillee === undefined) return <span style={{ color: "#64748b" }}>-</span>;
+                    if (dim === undefined || dim.mini === undefined || dim.conseillee === undefined) return (piecesNonCalculees.indexOf(g.nom) >= 0 ? <span title="Aucune section du catalogue ne passe le calcul EC5 : section dessinee non verifiee, a faire valider" style={{ color: cl("#f59e0b", "#b45309"), fontWeight: 700 }}>Non calculée</span> : <span style={{ color: "#64748b" }}>-</span>);
                     const miniSel = sectionMode === "mini";
                     const consSel = miniSel ? false : true;
                     return (
@@ -11860,9 +11894,22 @@ return (
     button:active { transform: none; }
     .devia-page { animation: fadeInUp 0.35s ease-out; }
     .devia-bg-noise { background-image: none; }
+    /* Telephone : en-tete sur deux lignes, onglets qui defilent au doigt */
+    @media (max-width: 720px) {
+      .devia-entete { flex-wrap: wrap; height: auto${IMPORTANT_CSS}; padding: 10px 14px${IMPORTANT_CSS}; row-gap: 10px; }
+      .devia-entete-sous-titre { display: none${IMPORTANT_CSS}; }
+      .devia-entete-droite { width: 100%; gap: 10px${IMPORTANT_CSS}; }
+      .devia-nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+      .devia-nav::-webkit-scrollbar { display: none; }
+      .devia-nav button { padding: 7px 11px${IMPORTANT_CSS}; white-space: nowrap; flex-shrink: 0; }
+      .devia-page { padding: 20px 12px${IMPORTANT_CSS}; }
+      .devia-tableau { overflow-x: auto${IMPORTANT_CSS}; }
+      .devia-tableau table { min-width: 640px; }
+      .devia-grille-4 { grid-template-columns: repeat(2, 1fr)${IMPORTANT_CSS}; }
+    }
   `}</style>
 
-  <header style={{
+  <header className="devia-entete" style={{
     background: t.headerBg,
     borderBottom: "1px solid " + t.headerBorder,
     padding: "0 28px",
@@ -11888,10 +11935,10 @@ return (
         }}
       />
       <span style={{ fontWeight: 700, fontSize: 15, letterSpacing: "-0.01em" }}>DEVIA</span>
-      <span style={{ color: "#64748b", fontSize: 11, fontWeight: 500, marginLeft: 4, paddingLeft: 12, borderLeft: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") }}>Devis charpente IA</span>
+      <span className="devia-entete-sous-titre" style={{ color: "#64748b", fontSize: 11, fontWeight: 500, marginLeft: 4, paddingLeft: 12, borderLeft: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") }}>Devis charpente IA</span>
     </div>
-    <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-    <nav style={{
+    <div className="devia-entete-droite" style={{ display: "flex", alignItems: "center", gap: 14 }}>
+    <nav className="devia-nav" style={{
       display: "flex",
       gap: 2,
       background: t.navBg,
@@ -13280,7 +13327,7 @@ return (
 
             {activeResultTab === "devis" && result.projet && (
               <div style={cardStyle}>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 24 }}>
+                <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 24 }}>
                   {[
                     { label: "Surface", val: (result.projet.surface || "?") + "m²" },
                     { label: "Dimensions", val: (result.projet.longueur || "?") + "×" + (result.projet.largeur || "?") + "m" },
@@ -13313,7 +13360,7 @@ return (
                             <span style={{ background: "rgba(245, 158, 11,0.12)", border: "1px solid rgba(245, 158, 11,0.4)", color: cl("#f59e0b", "#b45309"), borderRadius: 6, padding: "4px 12px", fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>Ouvrage {oi + 1}</span>
                             <span style={{ color: cl("#a3b1c4", "#556378"), fontSize: 12.5 }}>{(ouv.projet && ouv.projet.description) || ""}</span>
                           </div>
-                          <div style={{ borderRadius: 8, overflow: "hidden", border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"), marginBottom: 10 }}>
+                          <div className="devia-tableau" style={{ borderRadius: 8, overflow: "hidden", border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"), marginBottom: 10 }}>
                             <table style={{ width: "100%", borderCollapse: "collapse" }}>
                               <thead>
                                 <tr style={{ background: "rgba(255, 255, 255, 0.025)", borderBottom: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)") }}>
@@ -13373,7 +13420,7 @@ return (
                   </>
                 ) : (
                   <>
-                <div style={{ borderRadius: 8, overflow: "hidden", border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"), marginBottom: 20 }}>
+                <div className="devia-tableau" style={{ borderRadius: 8, overflow: "hidden", border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"), marginBottom: 20 }}>
                   <table style={{ width: "100%", borderCollapse: "collapse" }}>
                     <thead>
                       <tr style={{ background: "rgba(255, 255, 255, 0.025)", borderBottom: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)") }}>
@@ -13611,9 +13658,23 @@ return (
                   let agg = null;
                   try {
                     const tmpG = new THREE.Group();
-                    const pre = buildScene3D(tmpG, vp, { couverture: vp.couverture, mode: "technique" });
+                    // Memes parametres et memes DEUX passages que la Vue 3D : avant, cet onglet
+                    // montrait le metre du 1er passage (sections par defaut du dessin, volume
+                    // faux) alors que la 3D et le devis sont dessines aux sections EC5.
+                    const vpC = { ...vp, sectionMode: sectionMode || "conseillee",
+                      sk: (vp.sk === undefined) ? (zoneInfo ? zoneInfo.sk : 0.45) : vp.sk,
+                      dS: (vp.dS === undefined) ? (zoneInfo ? zoneInfo.dS : 0) : vp.dS };
+                    const pre = buildScene3D(tmpG, vpC, { couverture: vpC.couverture, mode: "technique" });
                     agg = agregerMetre(pre.metre, pre.densiteBois || 450);
                     tmpG.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+                    const plusieursOuvrages = Array.isArray(vpC.ouvrages) && vpC.ouvrages.length > 1;
+                    if (plusieursOuvrages === false) {
+                      const secsC = calculerSectionsCharpente(agg, vpC, vpC.sk);
+                      const tmpG2 = new THREE.Group();
+                      const fin = buildScene3D(tmpG2, vpC, { couverture: vpC.couverture, mode: "technique", sections: secsC, sectionMode: vpC.sectionMode });
+                      agg = agregerMetre(fin.metre, fin.densiteBois || 450);
+                      tmpG2.traverse((o) => { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+                    }
                   } catch (e) { console.warn("[DEVIA] Calcul sections onglet Calcul :", e); agg = null; }
                   if (agg === null) return null;
                   return (
@@ -14504,7 +14565,7 @@ return (
                           <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22 }}>{renderCatIcon(cat)}</span>
                           {cat} <span style={{ color: "#64748b", fontWeight: 400, fontSize: 13 }}>({items.length})</span>
                         </h3>
-                        <div style={{ borderRadius: 8, overflow: "hidden", border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"), background: "rgba(255, 255, 255, 0.015)" }}>
+                        <div className="devia-tableau" style={{ borderRadius: 8, overflow: "hidden", border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"), background: "rgba(255, 255, 255, 0.015)" }}>
                           <table style={{ width: "100%", borderCollapse: "collapse" }}>
                             <thead>
                               <tr style={{ background: "rgba(255, 255, 255, 0.025)", borderBottom: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)") }}>
@@ -14612,7 +14673,7 @@ return (
                     <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13, maxWidth: 360, margin: "0 auto", lineHeight: 1.5 }}>Cliquez sur &quot;Ajouter un matériau&quot; pour creer votre premier prix personnalise.</div>
                   </div>
                 ) : (
-                  <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
+                  <div className="devia-tableau" style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
                     <table style={{ width: "100%", borderCollapse: "collapse" }}>
                       <thead>
                         <tr style={{ background: "rgba(255, 255, 255, 0.025)", borderBottom: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)") }}>
