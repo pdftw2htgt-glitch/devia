@@ -6858,6 +6858,36 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
   const C_TEXTE = [30, 41, 59];       // texte principal
   const C_GRIS = [100, 116, 139];     // gris ardoise secondaire
   const C_GRIS_LIGHT = [226, 232, 240]; // gris clair (separateurs)
+  // Fond de page = gris du mode clair du logiciel (Mathis, 07/12) ; tableaux et blocs
+  // en blanc par-dessus, comme les cartes du logiciel.
+  const C_FOND = [226, 232, 240];
+  const C_TRAIT = [203, 213, 225];   // traits sur le fond gris (le gris clair y disparait)
+  const peindreFond = () => {
+    doc.setFillColor(...C_FOND);
+    doc.rect(0, 0, pageW, pageH, "F");
+  };
+  peindreFond();
+  doc.internal.events.subscribe("addPage", peindreFond);
+  // Carte blanche SOUS un contenu deja dessine : on la trace une fois sa hauteur connue,
+  // puis on remonte ses commandes avant celles du contenu dans le flux de la page.
+  const marquerBloc = () => {
+    const page = doc.getCurrentPageInfo().pageNumber;
+    return { page: page, debut: doc.internal.pages[page].length };
+  };
+  const carteSous = (marque, x, y0, w, h) => {
+    if ((doc.getCurrentPageInfo().pageNumber === marque.page) === false) return; // bloc coupe par un saut de page
+    const flux = doc.internal.pages[marque.page];
+    const fin = flux.length;
+    doc.saveGraphicsState();
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...C_TRAIT);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(x, y0, w, h, 2, 2, "FD");
+    doc.restoreGraphicsState();
+    const ajout = flux.splice(fin);
+    flux.splice(marque.debut, 0, ...ajout);
+  };
+  const xCarte = margin - 4, wCarte = pageW - 2 * margin + 8;
 
   // Formatage montants : remplace les espaces insecables (U+202F/U+00A0) que jsPDF rend mal
   const fmtEUR = (n) => (Number(n) || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, " ") + " EUR";
@@ -6897,6 +6927,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
   doc.line(0, 32, pageW, 32);
 
   y = 42;
+  const marqueInfos = marquerBloc();
 
   // ============ INFOS ENTREPRISE (gauche) + CLIENT (droite) ============
   doc.setTextColor(...C_GRIS);
@@ -7014,6 +7045,8 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
     }
   }
 
+  carteSous(marqueInfos, xCarte, 36, wCarte, (y - 3) - 36);
+
   // ============ TABLEAU DES POSTES ============
   const postes = result.postes || [];
   const ligneDetail = (p) => [
@@ -7076,6 +7109,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
     theme: "striped",
     styles: {
       font: "helvetica",
+      fillColor: [255, 255, 255],
       fontSize: 9,
       cellPadding: 3,
       textColor: C_TEXTE,
@@ -7093,13 +7127,13 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
       fillColor: [248, 250, 252]
     },
     columnStyles: {
-      0: { cellWidth: 80 },
+      0: { cellWidth: 88 },
       1: { cellWidth: 20, halign: "right" },
       2: { cellWidth: 18, halign: "right" },
       3: { cellWidth: 20, halign: "center" },
       4: { cellWidth: 42, halign: "right", fontStyle: "bold" }
     },
-    margin: { left: margin, right: margin }
+    margin: { left: margin - 4, right: margin - 4 }
   });
 
   y = doc.lastAutoTable.finalY + 6;
@@ -7109,6 +7143,8 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
 
   const totaux = result.totaux || {};
   const xTotaux = pageW - margin - 70;
+  const marqueTotaux = marquerBloc();
+  const yHautTotaux = y - 5;
 
   doc.setDrawColor(...C_GRIS_LIGHT);
   doc.setLineWidth(0.2);
@@ -7144,12 +7180,15 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
   doc.text("TOTAL TTC", xTotaux + 2, y + 1);
   const totalTTCstr = fmtEUR(totaux.totalTTC);
   doc.text(totalTTCstr, pageW - margin - 2, y + 1, { align: "right" });
+  carteSous(marqueTotaux, xTotaux - 6, yHautTotaux, (pageW - margin + 4) - (xTotaux - 6), (y + 8) - yHautTotaux);
 
-  y += 12;
+  y += 16;
 
   // ============ NOTES ============
   if (result.notes && result.notes.length > 0) {
     if (y > pageH - 40) { doc.addPage(); y = 20; }
+    const marqueNotes = marquerBloc();
+    const yHautNotes = y - 5;
 
     doc.setTextColor(...C_GRIS);
     doc.setFontSize(7);
@@ -7169,6 +7208,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
       doc.text(lines, margin, y);
       y += lines.length * 4 + 1;
     });
+    carteSous(marqueNotes, xCarte, yHautNotes, wCarte, (y + 2) - yHautNotes);
   }
 
   // ============ VUES 3D PLEINE PAGE : 3D pivote de 90 degres et agrandi ============
@@ -7180,6 +7220,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
     vuesFin.forEach((v) => {
       if (v.img === undefined || v.img === null) return;
       doc.addPage();
+      const marqueVue = marquerBloc();
       doc.setFontSize(11);
       doc.setFont("helvetica", "bold");
       doc.setTextColor(...C_TEXTE);
@@ -7192,6 +7233,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
       const dispo = pageH - 27 - 22;
       if (imgH3 > dispo) { imgH3 = dispo; imgW3 = imgH3 * 0.75; }
       doc.addImage(v.img, "PNG", (pageW - imgW3) / 2, 27, imgW3, imgH3);
+      carteSous(marqueVue, xCarte, 12, wCarte, (27 + imgH3 + 4) - 12);
     });
   }
 
@@ -7201,7 +7243,7 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
     doc.setPage(i);
     const pwF = doc.internal.pageSize.getWidth();
     const phF = doc.internal.pageSize.getHeight();
-    doc.setDrawColor(...C_GRIS_LIGHT);
+    doc.setDrawColor(...C_TRAIT);
     doc.setLineWidth(0.2);
     doc.line(margin, phF - 15, pwF - margin, phF - 15);
 
@@ -7220,6 +7262,24 @@ function generatePDF(result, params, zoneInfo, nomProjet, view3DParams) {
 
   // ============ TELECHARGER ============
   const fileName = "Devis_" + (params.entreprise || "DEVIA").replace(/\s+/g, "_") + "_" + numDevis + ".pdf";
+  // Couleurs rattachees au sRVB (Mathis, 07/12 : « le bleu n est pas le meme ») : sans
+  // profil, certains lecteurs (Apercu sur Mac) affichent le PDF plus sature que le
+  // logiciel dans le navigateur. DefaultRGB rattache toutes les couleurs au profil sRVB.
+  // Branche a la fin, apres les images : la cle /ColorSpace s ecrit juste apres /XObject.
+  try {
+    const profilSrvb = atob("AAACTGxjbXMEQAAAbW50clJHQiBYWVogB+oADAAHAAwAFQAVYWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1sY21zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZGVzYwAAAQgAAAA2Y3BydAAAAUAAAABMd3RwdAAAAYwAAAAUY2hhZAAAAaAAAAAsclhZWgAAAcwAAAAUYlhZWgAAAeAAAAAUZ1hZWgAAAfQAAAAUclRSQwAAAggAAAAgZ1RSQwAAAggAAAAgYlRSQwAAAggAAAAgY2hybQAAAigAAAAkbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABzAFIARwBCACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDEIAAAXe///zJQAAB5MAAP2Q///7of///aIAAAPcAADAblhZWiAAAAAAAABvoAAAOPUAAAOQWFlaIAAAAAAAACSfAAAPhAAAtsNYWVogAAAAAAAAYpcAALeHAAAY2XBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbY2hybQAAAAAAAwAAAACj1wAAVHsAAEzNAACZmgAAJmYAAA9c");
+    let objProfil = 0;
+    doc.internal.events.subscribe("putResources", function () {
+      objProfil = this.internal.newObject();
+      this.internal.putStream({ data: profilSrvb, additionalKeyValues: [{ key: "N", value: 3 }, { key: "Alternate", value: "/DeviceRGB" }], objectId: objProfil });
+      this.internal.write("endobj");
+    });
+    doc.internal.events.subscribe("putXobjectDict", function () {
+      if (objProfil > 0) this.internal.write(">> /ColorSpace << /DefaultRGB [/ICCBased " + objProfil + " 0 R]");
+    });
+  } catch (eProfil) {
+    console.warn("[DEVIA] PDF : profil sRVB non ajoute", eProfil);
+  }
   doc.save(fileName);
 }
 
