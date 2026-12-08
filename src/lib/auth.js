@@ -7,10 +7,28 @@ import { supabase } from "./supabase.js";
  * Inscription d'un nouvel utilisateur
  * Supabase enverra automatiquement un email de confirmation
  */
+// Versions des textes acceptes a l inscription. A CHANGER en meme temps que la date
+// « Derniere mise a jour » de la page sur le site (memes valeurs que src/lib/versionsLegales.ts
+// du site).
+export const VERSION_CGU = "2026-11-21";
+export const VERSION_CONFIDENTIALITE = "2026-12-08";
+
+// Preuve du consentement : date et versions acceptees, gardees dans le compte
+// (auth.users.raw_user_meta_data).
+function consentementInscription() {
+  return {
+    cgu_version: VERSION_CGU,
+    confidentialite_version: VERSION_CONFIDENTIALITE,
+    cgu_acceptees_le: new Date().toISOString(),
+    cgu_acceptees_depuis: "logiciel",
+  };
+}
+
 export async function signUp(email, password) {
   const { data, error } = await supabase.auth.signUp({
     email: email.trim().toLowerCase(),
     password: password,
+    options: { data: consentementInscription() },
   });
   return { data, error };
 }

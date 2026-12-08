@@ -7336,6 +7336,10 @@ const ZONES_DB = {
 // Marque "important" des regles CSS du telephone (il faut passer devant les styles
 // en ligne), ecrit sans le caractere lui-meme comme le reste du code ajoute.
 const IMPORTANT_CSS = " " + String.fromCharCode(33) + "important";
+// CLAVIER : Entree ou Espace sur une zone cliquable qui n est pas un vrai bouton.
+function appuiClavier(e) {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); }
+}
 var MODE_CLAIR = false;
 function cl(sombre, clair) { return MODE_CLAIR ? clair : sombre; }
 
@@ -7363,7 +7367,7 @@ const themes = {
     textPrimary: "#f1f5f9",
     textSecondary: "#a3b1c4",
     textMuted: "#8391a7",
-    textFaint: "#64748b",
+    textFaint: "#8391a7",
     gold: "#f59e0b",
     goldDark: "#d97706",
     btnPrimBg: "#f59e0b",
@@ -7389,8 +7393,8 @@ const themes = {
     navTabHover: "#0f172a",
     textPrimary: "#0f172a",
     textSecondary: "#475569",
-    textMuted: "#64748b",
-    textFaint: "#94a3b8",
+    textMuted: "#58687d",
+    textFaint: "#58687d",
     gold: "#b45309",
     goldDark: "#92400e",
     btnPrimBg: "#f59e0b",
@@ -7939,8 +7943,8 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
   const card = { background: "rgba(255,255,255,0.02)", border: cl("1px solid rgba(255,255,255,0.06)", "1px solid rgba(0,0,0,0.09)"), borderRadius: 8, padding: 16, marginTop: 12 };
   const stat = { flex: 1, minWidth: 120, background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: cl("1px solid rgba(148,163,184,0.16)", "1px solid #e2e8f0"), borderRadius: 8, padding: "12px 14px" };
   const statVal = { fontSize: 22, fontWeight: 700, color: cl("#f1f5f9", "#0f172a"), fontVariantNumeric: "tabular-nums" };
-  const statLbl = { fontSize: 11, color: cl("#8391a7", "#64748b"), marginTop: 2, textTransform: "uppercase", letterSpacing: "0.04em" };
-  const th = { textAlign: "left", padding: "8px 10px", fontSize: 11, color: cl("#8391a7", "#64748b"), textTransform: "uppercase", letterSpacing: "0.03em", borderBottom: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") };
+  const statLbl = { fontSize: 11, color: cl("#8391a7", "#58687d"), marginTop: 2, textTransform: "uppercase", letterSpacing: "0.04em" };
+  const th = { textAlign: "left", padding: "8px 10px", fontSize: 11, color: cl("#8391a7", "#58687d"), textTransform: "uppercase", letterSpacing: "0.03em", borderBottom: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") };
   const td = { padding: "9px 10px", fontSize: 13, color: cl("#e2e8f0", "#334155"), borderBottom: cl("1px solid rgba(255,255,255,0.04)", "1px solid rgba(15, 23, 42, 0.08)"), fontVariantNumeric: "tabular-nums" };
 
   const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -8005,14 +8009,14 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
                   <td style={{ ...td, textAlign: "right", fontSize: 12 }}>{(() => {
                     // Moteur unique : memes sections que la 3D et le devis (calculerSectionsCharpente)
                     const dim = secsRef[g.nom];
-                    if (dim === undefined || dim.mini === undefined || dim.conseillee === undefined) return (piecesNonCalculees.indexOf(g.nom) >= 0 ? <span title="Aucune section du catalogue ne passe le calcul EC5 : section dessinee non verifiee, a faire valider" style={{ color: cl("#f59e0b", "#b45309"), fontWeight: 700 }}>Non calculée</span> : <span style={{ color: "#64748b" }}>-</span>);
+                    if (dim === undefined || dim.mini === undefined || dim.conseillee === undefined) return (piecesNonCalculees.indexOf(g.nom) >= 0 ? <span title="Aucune section du catalogue ne passe le calcul EC5 : section dessinee non verifiee, a faire valider" style={{ color: cl("#f59e0b", "#b45309"), fontWeight: 700 }}>Non calculée</span> : <span style={{ color: cl("#8391a7", "#58687d") }}>-</span>);
                     const miniSel = sectionMode === "mini";
                     const consSel = miniSel ? false : true;
                     return (
                       <span>
-                        <span style={{ color: miniSel ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#64748b"), fontWeight: miniSel ? 700 : 400 }}>{dim.mini.b}x{dim.mini.h} {dim.mini.classe}</span>
-                        <span style={{ color: "#64748b" }}> / </span>
-                        <span style={{ color: consSel ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#64748b"), fontWeight: consSel ? 700 : 400 }}>{dim.conseillee.b}x{dim.conseillee.h} {dim.conseillee.classe}</span>
+                        <span style={{ color: miniSel ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#58687d"), fontWeight: miniSel ? 700 : 400 }}>{dim.mini.b}x{dim.mini.h} {dim.mini.classe}</span>
+                        <span style={{ color: cl("#8391a7", "#58687d") }}> / </span>
+                        <span style={{ color: consSel ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#58687d"), fontWeight: consSel ? 700 : 400 }}>{dim.conseillee.b}x{dim.conseillee.h} {dim.conseillee.classe}</span>
                       </span>
                     );
                   })()}</td>
@@ -8038,7 +8042,7 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
             </table>
           </div>
         ) : null}
-        <div style={{ fontSize: 11, color: "#64748b", marginTop: 8, fontStyle: "italic" }}>
+        <div style={{ fontSize: 11, color: cl("#8391a7", "#58687d"), marginTop: 8, fontStyle: "italic" }}>
           Essence : {data.essence || params.essence || "sapin"} - sections indicatives, a valider (DTU / Eurocode 5).<br/>
           Dimensionnement EC5 (flexion) : portee = longueur piece, entraxe et descente de charge selon hypotheses - <b>valeurs a valider par un professionnel</b>.
         </div>
@@ -8066,7 +8070,7 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
               ))}
             </tbody>
           </table>
-          <div style={{ fontSize: 11, color: "#64748b", marginTop: 8, fontStyle: "italic" }}>
+          <div style={{ fontSize: 11, color: cl("#8391a7", "#58687d"), marginTop: 8, fontStyle: "italic" }}>
             La panne est dimensionnee sur l entraxe ci-dessus, c est-a-dire entre deux files
             d appui consecutives. {String(secsRef._hyp.nbAppuis)} files = {String(Math.max(1, secsRef._hyp.nbAppuis - 1))} travee(s).
           </div>
@@ -8082,7 +8086,7 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
             <div style={{ fontSize: 12.5, color: "#a2b0c3", lineHeight: 1.5 }}>{ASSEMBLAGES[g.nom] || ASSEMBLAGES["Divers"]}</div>
           </div>
         ))}
-        <div style={{ fontSize: 11, color: "#64748b", marginTop: 10, fontStyle: "italic" }}>
+        <div style={{ fontSize: 11, color: cl("#8391a7", "#58687d"), marginTop: 10, fontStyle: "italic" }}>
           Recommandations types a adapter au projet. A faire valider par un professionnel.
         </div>
       </div>
@@ -8820,11 +8824,11 @@ return (
 <div style={{ textAlign: "center", marginBottom: 28 }}>
 <div style={{ marginBottom: 8, display: "flex", justifyContent: "center" }}>{renderIcon("help-circle", 40, "#f59e0b")}</div>
 <div style={{ fontSize: 20, fontWeight: 700, color: cl("#f1f5f9", "#0f172a") }}>Quelques precisions</div>
-<div style={{ color: "#64748b", fontSize: 14, marginTop: 4 }}>Pour un devis precis, quelques informations manquantes</div>
+<div style={{ color: cl("#8391a7", "#58687d"), fontSize: 14, marginTop: 4 }}>Pour un devis precis, quelques informations manquantes</div>
 </div>
 {missing.map(key => (
 <div key={key} style={{ marginBottom: 20 }}>
-<div style={{ color: "#64748b", fontSize: 13, marginBottom: 10, textTransform: "uppercase", letterSpacing: 1 }}>{QUESTIONS[key].label}</div>
+<div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13, marginBottom: 10, textTransform: "uppercase", letterSpacing: 1 }}>{QUESTIONS[key].label}</div>
 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
 {QUESTIONS[key].options.map(opt => (
 <button key={opt.val} onClick={() => setAnswers(prev => ({ ...prev, [key]: opt.val }))}
@@ -8845,7 +8849,7 @@ textAlign: "left", display: "flex", alignItems: "center", gap: 8, fontSize: 14,
 style={{
 width: "100%", padding: 14, borderRadius: 6, border: "none",
 background: allAnswered ? "#f59e0b" : "#334155",
-color: allAnswered ? "#000" : "#64748b",
+color: allAnswered ? "#000" : cl("#8391a7", "#58687d"),
 fontWeight: 700, fontSize: 15, cursor: allAnswered ? "pointer" : "not-allowed", marginTop: 8,
 }}>
 Générer le devis
@@ -8887,13 +8891,13 @@ return (
 <div style={{ fontFamily: "monospace", fontSize: 13 }}>
 <div style={{ marginBottom: 16, padding: 12, background: "#f59e0b18", borderRadius: 6, border: "1px solid #f59e0b" }}>
 <span style={{ color: cl("#f59e0b", "#b45309"), fontWeight: 700 }}>Note : </span>
-<span style={{ color: "#64748b" }}>Calculs preliminaires EN 1990/1991/1995. A valider par un bureau d etudes.</span>
+<span style={{ color: cl("#8391a7", "#58687d") }}>Calculs preliminaires EN 1990/1991/1995. A valider par un bureau d etudes.</span>
 </div>
 <table style={{ width: "100%", borderCollapse: "collapse" }}>
 <thead>
 <tr style={{ background: cl("#334155", "#f1f5f9") }}>
 {["Categorie", "Parametre", "Valeur", "Statut"].map(h => (
-<th key={h} style={{ padding: "8px 12px", textAlign: "left", color: "#64748b", fontSize: 11, textTransform: "uppercase" }}>{h}</th>
+<th key={h} style={{ padding: "8px 12px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 11, textTransform: "uppercase" }}>{h}</th>
 ))}
 </tr>
 </thead>
@@ -8932,7 +8936,7 @@ return (
 const MATERIAL_TYPES = {
   bois_structure: {
     label: "Bois structure",
-    color: "#94a3b8",
+    color: cl("#94a3b8", "#58687d"),
     keywords: ["panne", "chevron", "sabliere", "poteau", "ferme", "arbalétrier", "lambourde", "solive", "poutre", "muraille", "entrait", "blochet", "jambette", "contrefiche", "echantignole"],
     showDimensions: true,
     suggestedUnits: ["ml", "m3", "u"],
@@ -8941,7 +8945,7 @@ const MATERIAL_TYPES = {
   },
   bois_ossature: {
     label: "Bois ossature",
-    color: "#94a3b8",
+    color: cl("#94a3b8", "#58687d"),
     keywords: ["ossature", "montant", "traverse", "osb", "lamellé-collé", "lamellecolle", "kvh", "bois lamelle", "agglomere", "contreplaque"],
     showDimensions: true,
     suggestedUnits: ["ml", "m2", "u"],
@@ -8986,7 +8990,7 @@ const MATERIAL_TYPES = {
   },
   quincaillerie: {
     label: "Quincaillerie",
-    color: "#94a3b8",
+    color: cl("#94a3b8", "#58687d"),
     keywords: ["charniere", "gond", "poignee", "serrure", "verrou", "cremone", "fermeture", "loquet", "espagnolette"],
     showDimensions: false,
     suggestedUnits: ["u", "forfait"],
@@ -9004,7 +9008,7 @@ const MATERIAL_TYPES = {
   },
   autre: {
     label: "Autre",
-    color: cl("#8391a7", "#64748b"),
+    color: cl("#8391a7", "#58687d"),
     keywords: [],
     showDimensions: true,
     suggestedUnits: ["u", "ml", "m2", "m3", "kg", "h", "forfait"],
@@ -9294,6 +9298,17 @@ const [projects, setProjects] = useState([]);
   const [activeCatalogTab, setActiveCatalogTab] = useState("marche");
   const [loadingCatalogues, setLoadingCatalogues] = useState(false);
   const [showAddCatalogModal, setShowAddCatalogModal] = useState(false);
+  // CLAVIER : Echap ferme la fenetre ouverte, comme un clic a cote (memes garde-fous :
+  // rien ne se ferme pendant un enregistrement).
+  useEffect(() => {
+    const surEchap = (e) => {
+      if ((e.key === "Escape") === false) return;
+      const fonds = document.querySelectorAll('[data-echap="fermer"]');
+      if (fonds.length > 0) fonds[fonds.length - 1].click();
+    };
+    window.addEventListener("keydown", surEchap);
+    return () => window.removeEventListener("keydown", surEchap);
+  }, []);
   const [catalogForm, setCatalogForm] = useState({
     categorie: "Charpente",
     categorieAutre: "",
@@ -11954,6 +11969,8 @@ return (
     button:active { transform: none; }
     .devia-page { animation: fadeInUp 0.35s ease-out; }
     .devia-bg-noise { background-image: none; }
+    /* Clavier : l element qui a le focus se voit (contour ambre). */
+    button:focus-visible, [role="button"]:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #f59e0b${IMPORTANT_CSS}; outline-offset: 2px; }
     /* Telephone : en-tete sur deux lignes, onglets qui defilent au doigt */
     @media (max-width: 720px) {
       .devia-entete { flex-wrap: wrap; height: auto${IMPORTANT_CSS}; padding: 10px 14px${IMPORTANT_CSS}; row-gap: 10px; }
@@ -11995,7 +12012,7 @@ return (
         }}
       />
       <span style={{ fontWeight: 700, fontSize: 15, letterSpacing: "-0.01em" }}>DEVIA</span>
-      <span className="devia-entete-sous-titre" style={{ color: "#64748b", fontSize: 11, fontWeight: 500, marginLeft: 4, paddingLeft: 12, borderLeft: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") }}>Devis charpente IA</span>
+      <span className="devia-entete-sous-titre" style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, fontWeight: 500, marginLeft: 4, paddingLeft: 12, borderLeft: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") }}>Devis charpente IA</span>
     </div>
     <div className="devia-entete-droite" style={{ display: "flex", alignItems: "center", gap: 14 }}>
     <nav className="devia-nav" style={{
@@ -12040,7 +12057,7 @@ return (
         ) : !result ? (
           <div>
             <div style={{ marginBottom: 20, paddingTop: 4 }}>
-              <p style={{ color: cl("#8391a7", "#64748b"), fontSize: 14, lineHeight: 1.55 }}>Décrivez votre projet en langage naturel. DEVIA génère un devis professionnel et une visualisation 3D.</p>
+              <p style={{ color: cl("#8391a7", "#58687d"), fontSize: 14, lineHeight: 1.55 }}>Décrivez votre projet en langage naturel. DEVIA génère un devis professionnel et une visualisation 3D.</p>
             </div>
 
             {/* Toggle Neuf / Rénovation */}
@@ -12078,7 +12095,7 @@ return (
                     style={{
                       background: typeTravaux === t.id ? (themeMode === "light" ? "#0f172a" : cl("rgba(255,255,255,0.08)", "rgba(0,0,0,0.10)")) : "transparent",
                       border: "none",
-                      color: typeTravaux === t.id ? "#ffffff" : (themeMode === "light" ? "#475569" : cl("#8391a7", "#64748b")),
+                      color: typeTravaux === t.id ? "#ffffff" : (themeMode === "light" ? "#475569" : cl("#8391a7", "#58687d")),
                       borderRadius: 6,
                       padding: "7px 16px",
                       cursor: "pointer",
@@ -12106,7 +12123,7 @@ return (
             <div style={cardStyle}>
               <div style={{ marginBottom: 16 }}>
                 <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                  Nom du projet <span style={{ color: "#64748b", textTransform: "none", fontWeight: 400 }}>(optionnel)</span>
+                  Nom du projet <span style={{ color: cl("#8391a7", "#58687d"), textTransform: "none", fontWeight: 400 }}>(optionnel)</span>
                 </label>
                 <input
                   type="text"
@@ -12120,7 +12137,7 @@ return (
               {/* Groupe (categorie) */}
               <div style={{ marginBottom: 18 }}>
                 <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>
-                  Groupe <span style={{ color: "#64748b", textTransform: "none", fontWeight: 400 }}>(optionnel)</span>
+                  Groupe <span style={{ color: cl("#8391a7", "#58687d"), textTransform: "none", fontWeight: 400 }}>(optionnel)</span>
                 </label>
                 <select value={formGroupe} onChange={e => setFormGroupe(e.target.value)}
                   style={{ ...inputStyle, cursor: "pointer", appearance: "none", WebkitAppearance: "none",
@@ -12132,7 +12149,7 @@ return (
                   ))}
                 </select>
                 {groupes.length === 0 && (
-                  <div style={{ color: "#64748b", fontSize: 11, marginTop: 6 }}>Cree des groupes dans l'onglet Projets pour ranger tes devis.</div>
+                  <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginTop: 6 }}>Cree des groupes dans l'onglet Projets pour ranger tes devis.</div>
                 )}
               </div>
               {/* ===== ANALYSE DE TERRAIN ===== */}
@@ -12150,7 +12167,7 @@ return (
                     {formTerrainOuvert ? null : (
                       <span style={{ display: "block", marginTop: 3, fontSize: 10, fontWeight: 400,
                         letterSpacing: "normal", textTransform: "none", lineHeight: 1.5,
-                        color: commune ? cl("#a3b1c4", "#556378") : "#64748b",
+                        color: commune ? cl("#a3b1c4", "#556378") : cl("#8391a7", "#58687d"),
                         overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {commune ? (
                           commune + (altitude ? (", " + altitude + " m") : "") +
@@ -12176,7 +12193,7 @@ return (
                     {/* Les vrais champs du site, deplaces ici depuis le bas du formulaire */}
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
                       <div>
-                        <label style={{ display: "block", color: "#64748b", fontSize: 13, marginBottom: 6 }}>Localisation</label>
+                        <label style={{ display: "block", color: cl("#8391a7", "#58687d"), fontSize: 13, marginBottom: 6 }}>Localisation</label>
                         <input value={commune} onChange={e => setCommune(e.target.value)} placeholder="Tape une ville ou une adresse — la recherche se fait en direct" style={inputStyle} />
                         {/* Liste de suggestions de communes (gestion homonymes) */}
                         {communeSuggestions.length > 0 && (
@@ -12197,7 +12214,7 @@ return (
                                 onMouseEnter={e => e.currentTarget.style.background = "rgba(245, 158, 11,0.08)"}
                                 onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
                                 <span style={{ color: cl("#f59e0b", "#b45309"), fontWeight: 600 }}>{s.type === "municipality" ? (s.ville || s.label) : s.label}</span>
-                                <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 11 }}>
+                                <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 11 }}>
                                   {" — "}
                                   {s.type === "municipality" ? (s.context || "") : ((s.codePostal ? s.codePostal + " " : "") + (s.ville || ""))}
                                 </span>
@@ -12207,7 +12224,7 @@ return (
                         )}
                       </div>
                       <div>
-                        <label style={{ display: "block", color: "#64748b", fontSize: 13, marginBottom: 6 }}>Altitude (m)</label>
+                        <label style={{ display: "block", color: cl("#8391a7", "#58687d"), fontSize: 13, marginBottom: 6 }}>Altitude (m)</label>
                         <input value={altitude} onChange={e => { setAltitude(e.target.value); altitudeManuelle.current = true; }} type="number" placeholder="200" style={inputStyle} />
                       </div>
                     </div>
@@ -12312,7 +12329,7 @@ return (
                     <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginTop: 14, marginBottom: 6, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Surface disponible</label>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <input value={formSurfaceDispo} onChange={e => setFormSurfaceDispo(e.target.value)} type="number" placeholder="0" style={{ ...inputStyle, maxWidth: 120 }} />
-                      <span style={{ color: "#64748b", fontSize: 12 }}>m2</span>
+                      <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>m2</span>
                     </div>
                     {(() => {
                       const sd = parseFloat(String(formSurfaceDispo || "").replace(",", "."));
@@ -12382,7 +12399,7 @@ return (
                 </label>
                 <select value={formType} onChange={e => setFormType(e.target.value)}
                   style={{ ...inputStyle, cursor: "pointer", appearance: "none", WebkitAppearance: "none",
-                    color: formType ? cl("#f1f5f9", "#0f172a") : "#64748b",
+                    color: formType ? cl("#f1f5f9", "#0f172a") : cl("#8391a7", "#58687d"),
                     backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%237a7d92' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
                     backgroundRepeat: "no-repeat", backgroundPosition: "right 14px center", paddingRight: 36 }}>
                   <option value="">Choisir un type de structure...</option>
@@ -12400,7 +12417,7 @@ return (
                   </label>
                   <select value={formSousType} onChange={e => setFormSousType(e.target.value)}
                     style={{ ...inputStyle, cursor: "pointer", appearance: "none", WebkitAppearance: "none",
-                      color: formSousType ? cl("#f1f5f9", "#0f172a") : "#64748b",
+                      color: formSousType ? cl("#f1f5f9", "#0f172a") : cl("#8391a7", "#58687d"),
                       backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%237a7d92' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")",
                       backgroundRepeat: "no-repeat", backgroundPosition: "right 14px center", paddingRight: 36 }}>
                     <option value="">Type de cet ouvrage...</option>
@@ -12408,7 +12425,7 @@ return (
                       <option key={opt.val} value={opt.val}>{opt.label}</option>
                     ))}
                   </select>
-                  <div style={{ color: "#64748b", fontSize: 11, marginTop: 8 }}>
+                  <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginTop: 8 }}>
                     Configure les champs ci-dessous (dimensions, essence...) puis ajoute l'ouvrage a la liste.
                   </div>
                   <button type="button"
@@ -12465,7 +12482,7 @@ return (
                     style={{ marginTop: 10, width: "100%", padding: "10px 14px", borderRadius: 6, cursor: "pointer",
                       background: (!formSousType || !formLongueur || !formLargeur) ? cl("rgba(255,255,255,0.03)", "rgba(0,0,0,0.04)") : "rgba(245, 158, 11,0.12)",
                       border: "1px solid " + ((!formSousType || !formLongueur || !formLargeur) ? cl("rgba(255,255,255,0.08)", "rgba(0,0,0,0.10)") : "rgba(245, 158, 11,0.5)"),
-                      color: (!formSousType || !formLongueur || !formLargeur) ? "#64748b" : cl("#f59e0b", "#b45309"),
+                      color: (!formSousType || !formLongueur || !formLargeur) ? cl("#8391a7", "#58687d") : cl("#f59e0b", "#b45309"),
                       fontSize: 13, fontWeight: 600 }}>
                     + Ajouter cette structure
                   </button>
@@ -12493,11 +12510,11 @@ return (
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
                   <div>
                     <input value={formLongueur} onChange={e => setFormLongueur(e.target.value)} type="number" placeholder="Longueur" style={inputStyle} />
-                    <div style={{ color: "#64748b", fontSize: 11, marginTop: 4, textAlign: "center" }}>{typeEffectif === "balcon" ? "Largeur le long du mur (m)" : "Longueur (m)"}</div>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginTop: 4, textAlign: "center" }}>{typeEffectif === "balcon" ? "Largeur le long du mur (m)" : "Longueur (m)"}</div>
                   </div>
                   <div style={{ display: typeEffectif === "garde_corps" ? "none" : undefined }}>
                     <input value={formLargeur} onChange={e => setFormLargeur(e.target.value)} type="number" placeholder="Largeur" style={inputStyle} />
-                    <div style={{ color: "#64748b", fontSize: 11, marginTop: 4, textAlign: "center" }}>{typeEffectif === "balcon" ? "Profondeur / avancee (m)" : "Largeur (m)"}</div>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginTop: 4, textAlign: "center" }}>{typeEffectif === "balcon" ? "Profondeur / avancee (m)" : "Largeur (m)"}</div>
                   </div>
                   <div style={{ display: typeEffectif === "garde_corps" ? "none" : undefined }}>
                     {(() => {
@@ -12523,13 +12540,13 @@ return (
                         flex: 1, padding: "5px 4px", borderRadius: 6, cursor: "pointer", fontSize: 10,
                         fontWeight: actif ? 700 : 500, border: "none",
                         background: actif ? "rgba(245, 158, 11,0.15)" : "transparent",
-                        color: actif ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#64748b"),
+                        color: actif ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#58687d"),
                       });
                       return (
                         <div>
                           <input value={valH} onChange={e => onH(e.target.value)} type="number" step="any" placeholder="Hauteur" style={inputStyle} />
                           {sansToitH ? (
-                            <div style={{ color: "#64748b", fontSize: 11, marginTop: 4, textAlign: "center" }}>{typeEffectif === "terrasse" ? "Hauteur du platelage (m)" : typeEffectif === "etage" ? "Hauteur sous plancher (m)" : typeEffectif === "balcon" ? "Hauteur du plancher (m)" : "Hauteur (m)"}</div>
+                            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginTop: 4, textAlign: "center" }}>{typeEffectif === "terrasse" ? "Hauteur du platelage (m)" : typeEffectif === "etage" ? "Hauteur sous plancher (m)" : typeEffectif === "balcon" ? "Hauteur du plancher (m)" : "Hauteur (m)"}</div>
                           ) : (
                             <div style={{ display: "flex", gap: 2, marginTop: 4, background: cl("rgba(255,255,255,0.03)", "rgba(0,0,0,0.03)"), borderRadius: 6, padding: 2 }}>
                               <button type="button" onClick={() => setFormHauteurRef("sabliere")} style={btnH(formHauteurRef === "sabliere")}>a la sabliere</button>
@@ -12628,14 +12645,14 @@ return (
                       <div style={{ display: "flex", border: cl("1px solid rgba(255,255,255,0.1)", "1px solid rgba(15, 23, 42, 0.14)"), borderRadius: 6, overflow: "hidden" }}>
                         <button type="button" onClick={() => setFormPenteUnite("deg")}
                           style={{ padding: "7px 12px", cursor: "pointer", border: "none", fontSize: 13, fontWeight: 600,
-                            background: !isPct ? "rgba(245, 158, 11,0.15)" : "transparent", color: !isPct ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#64748b") }}>°</button>
+                            background: !isPct ? "rgba(245, 158, 11,0.15)" : "transparent", color: !isPct ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#58687d") }}>°</button>
                         <button type="button" onClick={() => setFormPenteUnite("pourcent")}
                           style={{ padding: "7px 12px", cursor: "pointer", border: "none", fontSize: 13, fontWeight: 600,
-                            background: isPct ? "rgba(245, 158, 11,0.15)" : "transparent", color: isPct ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#64748b") }}>%</button>
+                            background: isPct ? "rgba(245, 158, 11,0.15)" : "transparent", color: isPct ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#58687d") }}>%</button>
                       </div>
                       {/* Equivalence affichee */}
                       {formPente !== "" && (
-                        <span style={{ color: "#64748b", fontSize: 12 }}>
+                        <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>
                           = {isPct ? formPente + "°" : degToPct(parseFloat(formPente)) + "%"}
                         </span>
                       )}
@@ -12645,7 +12662,7 @@ return (
                           const actif = formPente === String(degVal);
                           return (
                             <button key={p} type="button" onClick={() => setFormPente(String(degVal))}
-                              style={{ background: actif ? "rgba(245, 158, 11,0.12)" : cl("rgba(255,255,255,0.03)", "rgba(0,0,0,0.04)"), border: actif ? "1px solid rgba(245, 158, 11,0.5)" : cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)"), borderRadius: 6, padding: "6px 11px", cursor: "pointer", color: actif ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#64748b"), fontSize: 12, fontWeight: 600 }}>{p}{isPct ? "%" : "°"}</button>
+                              style={{ background: actif ? "rgba(245, 158, 11,0.12)" : cl("rgba(255,255,255,0.03)", "rgba(0,0,0,0.04)"), border: actif ? "1px solid rgba(245, 158, 11,0.5)" : cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)"), borderRadius: 6, padding: "6px 11px", cursor: "pointer", color: actif ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#58687d"), fontSize: 12, fontWeight: 600 }}>{p}{isPct ? "%" : "°"}</button>
                           );
                         })}
                       </div>
@@ -12659,13 +12676,13 @@ return (
                 <label style={{ display: "block", color: themeMode === "light" ? "#475569" : cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Depasse de toiture</label>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <input value={formDebord} onChange={e => setFormDebord(e.target.value)} type="number" placeholder="0" style={{ ...inputStyle, maxWidth: 100 }} />
-                  <span style={{ color: "#64748b", fontSize: 12 }}>cm</span>
+                  <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>cm</span>
                 </div>
                 {/* Sur quels cotes la depasse s applique : toujours visibles, sinon on
                     ne sait pas que le reglage existe tant qu on n a rien saisi. */}
                 {true ? (
                   <div style={{ marginTop: 8 }}>
-                    <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 11, marginBottom: 6 }}>Sur quels cotes ?</div>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginBottom: 6 }}>Sur quels cotes ?</div>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 6 }}>
                       {[
                         { i: 0, label: "Avant" },
@@ -12688,7 +12705,7 @@ return (
                         );
                       })}
                     </div>
-                    <div style={{ marginTop: 6, color: cl("#8391a7", "#64748b"), fontSize: 10, lineHeight: 1.5 }}>
+                    <div style={{ marginTop: 6, color: cl("#8391a7", "#58687d"), fontSize: 10, lineHeight: 1.5 }}>
                       Avant = la facade, le pignon ou se trouve la porte. Gauche et droite
                       se lisent en se tenant dehors, face a cette facade. Decoche le cote
                       adosse a un mur.
@@ -12701,7 +12718,7 @@ return (
                 <label style={{ display: "block", color: themeMode === "light" ? "#475569" : cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Delardement</label>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <input value={formDelardement} onChange={e => setFormDelardement(e.target.value)} type="number" placeholder="15" style={{ ...inputStyle, maxWidth: 100 }} />
-                  <span style={{ color: "#64748b", fontSize: 12 }}>mm (plat coupe sur le dessus des pannes)</span>
+                  <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>mm (plat coupe sur le dessus des pannes)</span>
                 </div>
               </div>
               {/* Debord de panne */}
@@ -12709,7 +12726,7 @@ return (
                 <label style={{ display: "block", color: themeMode === "light" ? "#475569" : cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Debord de panne</label>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <input value={formDebordPanne} onChange={e => setFormDebordPanne(e.target.value)} type="number" placeholder="60" style={{ ...inputStyle, maxWidth: 100 }} />
-                  <span style={{ color: "#64748b", fontSize: 12 }}>cm (queue de panne de chaque cote, au pignon)</span>
+                  <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>cm (queue de panne de chaque cote, au pignon)</span>
                 </div>
               </div>
               {/* Couverture */}
@@ -12784,7 +12801,7 @@ return (
               </div>
               {/* Carport 2 pans : le faitage n est pas au milieu */}
               <div style={{ marginBottom: 18, display: ((typeEffectif === "carport") && (formCarportPans === "2")) ? undefined : "none" }}>
-                <label style={{ display: "block", color: themeMode === "light" ? "#475569" : cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Position du faitage <span style={{ color: "#64748b", textTransform: "none", fontWeight: 400 }}>(depuis la facade avant)</span></label>
+                <label style={{ display: "block", color: themeMode === "light" ? "#475569" : cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Position du faitage <span style={{ color: cl("#8391a7", "#58687d"), textTransform: "none", fontWeight: 400 }}>(depuis la facade avant)</span></label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 8 }}>
                   {[
                     { val: "25", label: "25 %" },
@@ -12798,14 +12815,14 @@ return (
                     </button>
                   ))}
                 </div>
-                <div style={{ marginTop: 8, color: cl("#8391a7", "#64748b"), fontSize: 11, lineHeight: 1.5 }}>
+                <div style={{ marginTop: 8, color: cl("#8391a7", "#58687d"), fontSize: 11, lineHeight: 1.5 }}>
                   50 pour cent donne un toit symetrique. En dessous, le pan avant est plus court
                   et son egout remonte : la pente reste la meme des deux cotes.
                 </div>
               </div>
               {/* Carport 4 pans : les deux croupes ne sont pas egales */}
               <div style={{ marginBottom: 18, display: ((typeEffectif === "carport") && (formCarportPans === "4")) ? undefined : "none" }}>
-                <label style={{ display: "block", color: themeMode === "light" ? "#475569" : cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Croupe avant <span style={{ color: "#64748b", textTransform: "none", fontWeight: 400 }}>(en % de la croupe standard)</span></label>
+                <label style={{ display: "block", color: themeMode === "light" ? "#475569" : cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Croupe avant <span style={{ color: cl("#8391a7", "#58687d"), textTransform: "none", fontWeight: 400 }}>(en % de la croupe standard)</span></label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
                   {[
                     { val: "50", label: "50 %" },
@@ -12818,7 +12835,7 @@ return (
                     </button>
                   ))}
                 </div>
-                <div style={{ marginTop: 8, color: cl("#8391a7", "#64748b"), fontSize: 11, lineHeight: 1.5 }}>
+                <div style={{ marginTop: 8, color: cl("#8391a7", "#58687d"), fontSize: 11, lineHeight: 1.5 }}>
                   La croupe standard a son recul egal a la demi-largeur, soit l aretier a
                   45 degres. 100 pour cent des deux cotes donne le pavillon symetrique ;
                   en dessous, la croupe avant se raccourcit et son pan se redresse.
@@ -12888,19 +12905,19 @@ return (
               </div>
               {/* Precisions libres */}
               <div style={{ marginBottom: 16 }}>
-                <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Precisions <span style={{ color: "#64748b", textTransform: "none", fontWeight: 400 }}>(optionnel)</span></label>
+                <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Precisions <span style={{ color: cl("#8391a7", "#58687d"), textTransform: "none", fontWeight: 400 }}>(optionnel)</span></label>
                 <textarea value={prompt} onChange={e => setPrompt(e.target.value)}
                   placeholder="Details supplementaires : debord de toit, contraintes particulieres, finitions..."
                   rows={2} style={{ ...inputStyle, resize: "vertical", lineHeight: 1.6 }} />
               </div>
 
               <div style={{ marginBottom: 16 }}>
-                <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 12, marginBottom: 8, fontWeight: 500, letterSpacing: "0.02em", textTransform: "uppercase" }}>Documents <span style={{ color: "#64748b", textTransform: "none", fontWeight: 400 }}>(max 5)</span></label>
-                <div onClick={() => fileInputRef.current && fileInputRef.current.click()}
-                  style={{ border: "2px dashed #1e293b", borderRadius: 6, padding: 20, textAlign: "center", cursor: "pointer", color: "#64748b" }}>
+                <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 12, marginBottom: 8, fontWeight: 500, letterSpacing: "0.02em", textTransform: "uppercase" }}>Documents <span style={{ color: cl("#8391a7", "#58687d"), textTransform: "none", fontWeight: 400 }}>(max 5)</span></label>
+                <div role="button" tabIndex={0} onKeyDown={appuiClavier} onClick={() => fileInputRef.current && fileInputRef.current.click()}
+                  style={{ border: "2px dashed #1e293b", borderRadius: 6, padding: 20, textAlign: "center", cursor: "pointer", color: cl("#8391a7", "#58687d") }}>
                   <div style={{ marginBottom: 6, display: "flex", justifyContent: "center" }}>{renderIcon("paperclip", 24, cl("#8391a7", "#64748b"))}</div>
                   <div style={{ fontSize: 13 }}>Cliquez pour ajouter des fichiers</div>
-                  <div style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.45, color: cl("#8391a7", "#64748b") }}>
+                  <div style={{ fontSize: 11.5, marginTop: 6, lineHeight: 1.45, color: cl("#8391a7", "#58687d") }}>
                     Plan net, cotes et écritures lisibles : DEVIA lit les chiffres écrits sur le document.
                   </div>
                   {files.length > 0 && (
@@ -12936,7 +12953,7 @@ return (
                         cursor: (loading || !formType || !formLongueur || !commune.trim()) ? "not-allowed" : "pointer",
                         background: (loading || !formType || !formLongueur || !commune.trim()) ? cl("rgba(255,255,255,0.03)", "rgba(0,0,0,0.04)") : "rgba(245, 158, 11,0.14)",
                         border: "1px solid " + ((loading || !formType || !formLongueur || !commune.trim()) ? cl("rgba(255,255,255,0.08)", "rgba(0,0,0,0.10)") : "rgba(245, 158, 11,0.55)"),
-                        color: (loading || !formType || !formLongueur || !commune.trim()) ? "#64748b" : (analyseVerdict && analyseVerdict.ok === false ? "#e05252" : cl("#f59e0b", "#b45309")),
+                        color: (loading || !formType || !formLongueur || !commune.trim()) ? cl("#8391a7", "#58687d") : (analyseVerdict && analyseVerdict.ok === false ? "#e05252" : cl("#f59e0b", "#b45309")),
                         fontSize: 13, fontWeight: 700
                       }}>
                       {analyseVerdict && analyseVerdict.ok === false ? "Generer quand meme (analyse non conforme)" : "Generer le devis depuis ce plan"}
@@ -13039,7 +13056,7 @@ return (
                   Decomposition manuelle
                 </button>
                 {editeurOuvert && editionVolumes ? (
-                  <div onClick={() => setEditeurOuvert(false)} style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42,0.75)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+                  <div data-echap="fermer" onClick={() => setEditeurOuvert(false)} style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42,0.75)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
                     <div onClick={e => e.stopPropagation()} style={{ width: "min(880px, 94vw)", maxHeight: "88vh", overflowY: "auto", background: cl("#162032", "#ffffff"), border: cl("1px solid rgba(255,255,255,0.12)", "1px solid rgba(0,0,0,0.12)"), borderRadius: 10, padding: 20 }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                         <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 15, fontWeight: 700 }}>Decomposition manuelle</div>
@@ -13115,7 +13132,7 @@ return (
                 <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 12, marginBottom: 12, fontWeight: 500, letterSpacing: "0.02em", textTransform: "uppercase" }}>Catalogue a utiliser pour ce devis</label>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   {/* Card MARCHE */}
-                  <div onClick={() => setCatalogChoice("marche")}
+                  <div role="button" tabIndex={0} aria-pressed={catalogChoice === "marche"} onKeyDown={appuiClavier} onClick={() => setCatalogChoice("marche")}
                     style={{
                       position: "relative",
                       padding: 16,
@@ -13149,12 +13166,12 @@ return (
                             </svg>
                           )}
                         </div>
-                        <div style={{ fontSize: 11, color: cl("#8391a7", "#64748b"), marginTop: 2 }}>{marchePrix.length} materiaux du marche</div>
+                        <div style={{ fontSize: 11, color: cl("#8391a7", "#58687d"), marginTop: 2 }}>{marchePrix.length} materiaux du marche</div>
                       </div>
                     </div>
                   </div>
                   {/* Card PERSO */}
-                  <div onClick={() => setCatalogChoice("perso")}
+                  <div role="button" tabIndex={0} aria-pressed={catalogChoice === "perso"} onKeyDown={appuiClavier} onClick={() => setCatalogChoice("perso")}
                     style={{
                       position: "relative",
                       padding: 16,
@@ -13189,7 +13206,7 @@ return (
                             </svg>
                           )}
                         </div>
-                        <div style={{ fontSize: 11, color: cl("#8391a7", "#64748b"), marginTop: 2 }}>{catalogueEntreprise.length} materiaux personnels</div>
+                        <div style={{ fontSize: 11, color: cl("#8391a7", "#58687d"), marginTop: 2 }}>{catalogueEntreprise.length} materiaux personnels</div>
                       </div>
                     </div>
                   </div>
@@ -13268,7 +13285,7 @@ return (
                         letterSpacing: "0.02em",
                         textTransform: "uppercase",
                         background: result._catalogSource === "perso" ? "rgba(16, 185, 129, 0.1)" : (result._catalogSource === "perso+marche" ? "rgba(148, 163, 184, 0.1)" : "rgba(245, 158, 11, 0.1)"),
-                        color: result._catalogSource === "perso" ? cl("#10b981", "#047857") : (result._catalogSource === "perso+marche" ? "#94a3b8" : cl("#f59e0b", "#b45309")),
+                        color: result._catalogSource === "perso" ? cl("#10b981", "#047857") : (result._catalogSource === "perso+marche" ? cl("#94a3b8", "#58687d") : cl("#f59e0b", "#b45309")),
                         border: "1px solid " + (result._catalogSource === "perso" ? "rgba(16, 185, 129, 0.3)" : (result._catalogSource === "perso+marche" ? "rgba(148, 163, 184, 0.3)" : "rgba(245, 158, 11, 0.3)")),
                         display: "inline-flex", alignItems: "center", gap: 5
                       }}>
@@ -13277,7 +13294,7 @@ return (
                       </span>
                     )}
                   </div>
-                  <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                     {result.projet && result.projet.commune && (<>
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
                         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>
@@ -13368,7 +13385,7 @@ return (
                   style={{
                     background: activeResultTab === t.id ? cl("#334155", "#0f172a") : "transparent",
                     border: "none",
-                    color: activeResultTab === t.id ? "#ffffff" : cl("#8391a7", "#64748b"),
+                    color: activeResultTab === t.id ? "#ffffff" : cl("#8391a7", "#58687d"),
                     borderRadius: 6,
                     padding: "7px 18px",
                     cursor: "pointer",
@@ -13403,7 +13420,7 @@ return (
                     }}
                     onMouseEnter={(e) => { e.currentTarget.style.borderColor = "rgba(255, 255, 255, 0.1)"; }}
                     onMouseLeave={(e) => { e.currentTarget.style.borderColor = cl("rgba(255, 255, 255, 0.05)", "rgba(0, 0, 0, 0.08)"); }}>
-                      <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 11, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: 6 }}>{info.label}</div>
+                      <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase", marginBottom: 6 }}>{info.label}</div>
                       <div style={{ color: cl("#f1f5f9", "#162032"), fontWeight: 700, fontSize: 18, letterSpacing: "-0.01em" }}>{info.val}</div>
                     </div>
                   ))}
@@ -13433,7 +13450,7 @@ return (
                                     { label: "PU HT", align: "right" },
                                     { label: "Total HT", align: "right" }
                                   ].map(h => (
-                                    <th key={h.label} style={{ padding: "12px 16px", textAlign: h.align, color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>{h.label}</th>
+                                    <th key={h.label} style={{ padding: "12px 16px", textAlign: h.align, color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>{h.label}</th>
                                   ))}
                                 </tr>
                               </thead>
@@ -13446,11 +13463,11 @@ return (
                                       <span style={{ color: cl("#cbd5e1", "#334155"), fontSize: 11, fontWeight: 600, padding: "3px 8px", background: cl("rgba(148, 163, 184, 0.14)", "#f1f5f9"), border: cl("1px solid rgba(148, 163, 184, 0.18)", "1px solid #e2e8f0"), borderRadius: 4, letterSpacing: "0.02em" }}>{p.categorie}</span>
                                     </td>
                                     <td style={{ padding: "12px 16px", color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500 }}>{p.designation}</td>
-                                    <td style={{ padding: "12px 16px", color: cl("#8391a7", "#64748b"), fontSize: 13 }}>{p.unite}</td>
+                                    <td style={{ padding: "12px 16px", color: cl("#8391a7", "#58687d"), fontSize: 13 }}>{p.unite}</td>
                                     <td style={{ padding: "12px 16px", color: cl("#a3b1c4", "#556378"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{(p.nbPieces === undefined || p.nbPieces === null) ? "-" : p.nbPieces}</td>
                                     <td style={{ padding: "12px 16px", color: cl("#e2e8f0", "#334155"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.quantite}</td>
-                                    <td style={{ padding: "12px 16px", color: cl("#e2e8f0", "#334155"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.prixUnitaireHT ? p.prixUnitaireHT.toLocaleString("fr-FR") : 0} <span style={{ color: "#64748b", fontSize: 11 }}>EUR</span></td>
-                                    <td style={{ padding: "12px 16px", color: cl("#f1f5f9", "#0f172a"), fontWeight: 600, fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.totalHT ? p.totalHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 11 }}>EUR</span></td>
+                                    <td style={{ padding: "12px 16px", color: cl("#e2e8f0", "#334155"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.prixUnitaireHT ? p.prixUnitaireHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 11 }}>EUR</span></td>
+                                    <td style={{ padding: "12px 16px", color: cl("#f1f5f9", "#0f172a"), fontWeight: 600, fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.totalHT ? p.totalHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 11 }}>EUR</span></td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -13493,7 +13510,7 @@ return (
                           { label: "PU HT", align: "right" },
                           { label: "Total HT", align: "right" }
                         ].map(h => (
-                          <th key={h.label} style={{ padding: "12px 16px", textAlign: h.align, color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>{h.label}</th>
+                          <th key={h.label} style={{ padding: "12px 16px", textAlign: h.align, color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>{h.label}</th>
                         ))}
                       </tr>
                     </thead>
@@ -13506,11 +13523,11 @@ return (
                             <span style={{ color: cl("#cbd5e1", "#334155"), fontSize: 11, fontWeight: 600, padding: "3px 8px", background: cl("rgba(148, 163, 184, 0.14)", "#f1f5f9"), border: cl("1px solid rgba(148, 163, 184, 0.18)", "1px solid #e2e8f0"), borderRadius: 4, letterSpacing: "0.02em" }}>{p.categorie}</span>
                           </td>
                           <td style={{ padding: "12px 16px", color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500 }}>{p.designation}</td>
-                          <td style={{ padding: "12px 16px", color: cl("#8391a7", "#64748b"), fontSize: 13 }}>{p.unite}</td>
+                          <td style={{ padding: "12px 16px", color: cl("#8391a7", "#58687d"), fontSize: 13 }}>{p.unite}</td>
                           <td style={{ padding: "12px 16px", color: cl("#a3b1c4", "#556378"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{(p.nbPieces === undefined || p.nbPieces === null) ? "-" : p.nbPieces}</td>
                                     <td style={{ padding: "12px 16px", color: cl("#e2e8f0", "#334155"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.quantite}</td>
-                          <td style={{ padding: "12px 16px", color: cl("#e2e8f0", "#334155"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.prixUnitaireHT ? p.prixUnitaireHT.toLocaleString("fr-FR") : 0} <span style={{ color: "#64748b", fontSize: 11 }}>EUR</span></td>
-                          <td style={{ padding: "12px 16px", color: cl("#f1f5f9", "#0f172a"), fontWeight: 600, fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.totalHT ? p.totalHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 11 }}>EUR</span></td>
+                          <td style={{ padding: "12px 16px", color: cl("#e2e8f0", "#334155"), fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.prixUnitaireHT ? p.prixUnitaireHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 11 }}>EUR</span></td>
+                          <td style={{ padding: "12px 16px", color: cl("#f1f5f9", "#0f172a"), fontWeight: 600, fontSize: 13, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{p.totalHT ? p.totalHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 11 }}>EUR</span></td>
                         </tr>
                       ))}
                     </tbody>
@@ -13526,12 +13543,12 @@ return (
                     boxShadow: "0 4px 16px rgba(0, 0, 0, 0.2)"
                   }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                      <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 12, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Total HT</span>
-                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{result.totaux ? result.totaux.totalHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 11, fontWeight: 500 }}>EUR</span></span>
+                      <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Total HT</span>
+                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{result.totaux ? result.totaux.totalHT.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, fontWeight: 500 }}>EUR</span></span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, paddingBottom: 14, borderBottom: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)") }}>
-                      <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 12, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>TVA</span>
-                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{result.totaux ? result.totaux.tva.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 11, fontWeight: 500 }}>EUR</span></span>
+                      <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>TVA</span>
+                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{result.totaux ? result.totaux.tva.toLocaleString("fr-FR") : 0} <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, fontWeight: 500 }}>EUR</span></span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                       <span style={{ color: cl("#f59e0b", "#b45309"), fontSize: 13, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase" }}>Total TTC</span>
@@ -13580,7 +13597,7 @@ return (
                         fontSize: 13, fontWeight: mode3D === m.id ? 600 : 500,
                         border: "1px solid " + (mode3D === m.id ? "rgba(245, 158, 11,0.5)" : cl("rgba(255,255,255,0.08)", "rgba(0,0,0,0.10)")),
                         background: mode3D === m.id ? "rgba(245, 158, 11,0.12)" : "transparent",
-                        color: mode3D === m.id ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#64748b"),
+                        color: mode3D === m.id ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#58687d"),
                         transition: "all 0.12s"
                       }}>
                       {m.label}
@@ -13630,7 +13647,7 @@ return (
                         fontSize: 12.5, fontWeight: sectionMode === m.id ? 600 : 500,
                         border: "1px solid " + (sectionMode === m.id ? "rgba(96,165,250,0.5)" : cl("rgba(255,255,255,0.08)", "rgba(0,0,0,0.10)")),
                         background: sectionMode === m.id ? "rgba(96,165,250,0.12)" : "transparent",
-                        color: sectionMode === m.id ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#64748b"),
+                        color: sectionMode === m.id ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#58687d"),
                         transition: "all 0.12s"
                       }}>
                       {m.label}
@@ -13772,7 +13789,7 @@ return (
                         </div>
                         <div>
                           <div style={{ fontWeight: 600, fontSize: 14, color: cl("#f1f5f9", "#0f172a") }}>Estimation temps</div>
-                          <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 12 }}>Fabrication atelier + pose chantier</div>
+                          <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>Fabrication atelier + pose chantier</div>
                         </div>
                       </div>
                       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
@@ -13786,12 +13803,12 @@ return (
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fb923c" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/>
                             </svg>
-                            <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>Fabrication</span>
+                            <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>Fabrication</span>
                           </div>
                           <div style={{ fontSize: 22, fontWeight: 700, color: cl("#f1f5f9", "#0f172a"), letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
-                            {fab}<span style={{ fontSize: 13, color: cl("#8391a7", "#64748b"), fontWeight: 500, marginLeft: 4 }}>h</span>
+                            {fab}<span style={{ fontSize: 13, color: cl("#8391a7", "#58687d"), fontWeight: 500, marginLeft: 4 }}>h</span>
                           </div>
-                          <div style={{ color: "#64748b", fontSize: 11, marginTop: 4 }}>Atelier</div>
+                          <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginTop: 4 }}>Atelier</div>
                         </div>
                         <div style={{
                           background: "rgba(255, 255, 255, 0.025)",
@@ -13803,12 +13820,12 @@ return (
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
                             </svg>
-                            <span style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>Pose</span>
+                            <span style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.04em", textTransform: "uppercase" }}>Pose</span>
                           </div>
                           <div style={{ fontSize: 22, fontWeight: 700, color: cl("#f1f5f9", "#0f172a"), letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }}>
-                            {pose}<span style={{ fontSize: 13, color: cl("#8391a7", "#64748b"), fontWeight: 500, marginLeft: 4 }}>h</span>
+                            {pose}<span style={{ fontSize: 13, color: cl("#8391a7", "#58687d"), fontWeight: 500, marginLeft: 4 }}>h</span>
                           </div>
-                          <div style={{ color: "#64748b", fontSize: 11, marginTop: 4 }}>Chantier</div>
+                          <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, marginTop: 4 }}>Chantier</div>
                         </div>
                         <div style={{
                           background: "rgba(245, 158, 11, 0.1)",
@@ -13845,7 +13862,7 @@ return (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
           <div>
             <h2 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>Mes projets</h2>
-            <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13 }}>Retrouvez tous vos devis sauvegardés</div>
+            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13 }}>Retrouvez tous vos devis sauvegardés</div>
           </div>
           <div style={{
             display: "inline-flex", alignItems: "center", gap: 6,
@@ -13892,7 +13909,7 @@ return (
               onMouseLeave={(e) => { if (selectedGroupe !== "all") { e.currentTarget.style.background = "rgba(255, 255, 255, 0.03)"; e.currentTarget.style.color = cl("#a3b1c4", "#556378"); } }}>
               <span style={{ width: 5, height: 5, borderRadius: "50%", background: selectedGroupe === "all" ? "#f59e0b" : "#64748b" }}></span>
               Tous
-              <span style={{ color: selectedGroupe === "all" ? "#b45309" : "#64748b", fontWeight: 500 }}>{projects.length}</span>
+              <span style={{ color: selectedGroupe === "all" ? "#b45309" : cl("#8391a7", "#58687d"), fontWeight: 500 }}>{projects.length}</span>
             </button>
             {/* Pills par groupe */}
             {groupes.map(g => {
@@ -13919,10 +13936,10 @@ return (
                     }}
                     onMouseEnter={(e) => { if (!isActive) { e.currentTarget.style.background = cl("rgba(255, 255, 255, 0.05)", "rgba(0, 0, 0, 0.08)"); e.currentTarget.style.color = cl("#e2e8f0", "#334155"); } }}
                     onMouseLeave={(e) => { if (!isActive) { e.currentTarget.style.background = "rgba(255, 255, 255, 0.03)"; e.currentTarget.style.color = cl("#a3b1c4", "#556378"); } }}>
-                    <span onClick={() => setSelectedGroupe(g.id)} style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 4px 7px 0" }}>
+                    <span role="button" tabIndex={0} onKeyDown={appuiClavier} onClick={() => setSelectedGroupe(g.id)} style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 4px 7px 0" }}>
                       <span style={{ width: 5, height: 5, borderRadius: "50%", background: isActive ? "#f59e0b" : "#64748b" }}></span>
                       {g.nom}
-                      <span style={{ color: isActive ? "#b45309" : "#64748b", fontWeight: 500 }}>{count}</span>
+                      <span style={{ color: isActive ? "#b45309" : cl("#8391a7", "#58687d"), fontWeight: 500 }}>{count}</span>
                     </span>
                     <button
                       onClick={(e) => { e.stopPropagation(); setOpenMenuGroupId(menuOpen ? null : g.id); }}
@@ -14010,7 +14027,7 @@ return (
               style={{
                 background: "transparent",
                 border: cl("1px dashed rgba(255, 255, 255, 0.12)", "1px dashed rgba(15, 23, 42, 0.14)"),
-                color: cl("#8391a7", "#64748b"),
+                color: cl("#8391a7", "#58687d"),
                 borderRadius: 6,
                 padding: "7px 14px",
                 fontSize: 12,
@@ -14071,7 +14088,7 @@ return (
                 title="Effacer"
                 style={{
                   position: "absolute", right: 8,
-                  background: "transparent", border: "none", color: cl("#8391a7", "#64748b"),
+                  background: "transparent", border: "none", color: cl("#8391a7", "#58687d"),
                   cursor: "pointer", borderRadius: 6, padding: 6,
                   display: "inline-flex", alignItems: "center", justifyContent: "center",
                   transition: "color 0.15s"
@@ -14100,7 +14117,7 @@ return (
               </svg>
             </div>
             <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Aucun projet pour l&apos;instant</div>
-            <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13, maxWidth: 360, margin: "0 auto", lineHeight: 1.5 }}>Generez votre premier devis depuis l&apos;onglet Devis et il apparaitra ici.</div>
+            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13, maxWidth: 360, margin: "0 auto", lineHeight: 1.5 }}>Generez votre premier devis depuis l&apos;onglet Devis et il apparaitra ici.</div>
           </div>
         ) : (
           <div style={{ display: "grid", gap: 10, maxWidth: 760, margin: "0 auto", width: "100%" }}>
@@ -14128,7 +14145,7 @@ return (
                   </svg>
                 </div>
                 <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Aucun resultat</div>
-                <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13, maxWidth: 360, margin: "0 auto", lineHeight: 1.5 }}>
+                <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13, maxWidth: 360, margin: "0 auto", lineHeight: 1.5 }}>
                   {selectedGroupe !== "all" && searchProjects.trim() !== ""
                     ? "Aucun projet ne correspond à votre recherche dans ce groupe."
                     : selectedGroupe !== "all"
@@ -14198,7 +14215,7 @@ return (
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 600, fontSize: 15, color: cl("#f1f5f9", "#0f172a"), whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginBottom: 3 }}>{p.nom}</div>
-                    <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 12, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 12, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
                         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0118 0z"/><circle cx="12" cy="10" r="3"/>
@@ -14222,7 +14239,7 @@ return (
                               style={{
                                 background: groupeCourant ? "rgba(96, 165, 250, 0.08)" : "transparent",
                                 border: "1px " + (groupeCourant ? "solid rgba(96, 165, 250, 0.25)" : "dashed rgba(255, 255, 255, 0.12)"),
-                                color: groupeCourant ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#64748b"),
+                                color: groupeCourant ? cl("#60a5fa", "#2563eb") : cl("#8391a7", "#58687d"),
                                 borderRadius: 6,
                                 padding: "3px 10px",
                                 fontSize: 11,
@@ -14335,7 +14352,7 @@ return (
                                   }}
                                   style={{
                                     width: "100%", background: "transparent", border: "none",
-                                    color: cl("#8391a7", "#64748b"), textAlign: "left",
+                                    color: cl("#8391a7", "#58687d"), textAlign: "left",
                                     padding: "8px 12px", fontSize: 13, cursor: "pointer", borderRadius: 6,
                                     display: "flex", alignItems: "center", gap: 8, transition: "background 0.12s"
                                   }}
@@ -14361,7 +14378,7 @@ return (
                     <div style={{ color: cl("#f59e0b", "#b45309"), fontWeight: 700, fontSize: 17, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>
                       {p.ttc.toLocaleString("fr-FR")} <span style={{ fontSize: 12, fontWeight: 600 }}>EUR</span>
                     </div>
-                    <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>TTC</div>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>TTC</div>
                   </div>
                   <div style={{ position: "relative", display: "inline-block" }} onClick={(e) => e.stopPropagation()}>
                     <button
@@ -14370,7 +14387,7 @@ return (
                       style={{
                         background: openProjectMenuId === p.id ? "rgba(255, 255, 255, 0.08)" : "transparent",
                         border: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)"),
-                        color: cl("#8391a7", "#64748b"),
+                        color: cl("#8391a7", "#58687d"),
                         cursor: "pointer",
                         borderRadius: 6,
                         padding: "6px 8px",
@@ -14431,7 +14448,7 @@ return (
                     style={{
                       background: "transparent",
                       border: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)"),
-                      color: cl("#8391a7", "#64748b"),
+                      color: cl("#8391a7", "#58687d"),
                       borderRadius: 6,
                       padding: "6px 8px",
                       cursor: "pointer",
@@ -14465,7 +14482,7 @@ return (
                       const typeLabel = LT[pj.type_projet] || LT[pj.type] || pj.type || "-";
                       const item = (lbl, val) => (
                         <div style={{ minWidth: 110 }}>
-                          <div style={{ color: "#64748b", fontSize: 10, fontWeight: 600, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 2 }}>{lbl}</div>
+                          <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 2 }}>{lbl}</div>
                           <div style={{ color: cl("#e2e8f0", "#334155"), fontSize: 12.5, fontWeight: 500 }}>{val}</div>
                         </div>
                       );
@@ -14496,7 +14513,7 @@ return (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24, flexWrap: "wrap", gap: 12 }}>
           <div>
             <h2 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>Catalogue</h2>
-            <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13 }}>Gérez les prix de référence utilisés pour vos devis</div>
+            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13 }}>Gérez les prix de référence utilisés pour vos devis</div>
           </div>
           <div style={{
             display: "inline-flex", alignItems: "center", gap: 6,
@@ -14523,7 +14540,7 @@ return (
               style={{
                 background: activeCatalogTab === t.id ? cl("#334155", "#0f172a") : "transparent",
                 border: "none",
-                color: activeCatalogTab === t.id ? "#ffffff" : cl("#8391a7", "#64748b"),
+                color: activeCatalogTab === t.id ? "#ffffff" : cl("#8391a7", "#58687d"),
                 borderRadius: 6,
                 padding: "8px 18px",
                 cursor: "pointer",
@@ -14545,7 +14562,7 @@ return (
         </div>
 
         {loadingCatalogues ? (
-          <div style={{ ...cardStyle, textAlign: "center", padding: 40, color: "#64748b" }}>
+          <div style={{ ...cardStyle, textAlign: "center", padding: 40, color: cl("#8391a7", "#58687d") }}>
             Chargement du catalogue...
           </div>
         ) : (
@@ -14623,16 +14640,16 @@ return (
                       <div key={cat} style={{ marginBottom: 24 }}>
                         <h3 style={{ fontSize: 15, fontWeight: 700, color: cl("#f59e0b", "#b45309"), marginBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
                           <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 22, height: 22 }}>{renderCatIcon(cat)}</span>
-                          {cat} <span style={{ color: "#64748b", fontWeight: 400, fontSize: 13 }}>({items.length})</span>
+                          {cat} <span style={{ color: cl("#8391a7", "#58687d"), fontWeight: 400, fontSize: 13 }}>({items.length})</span>
                         </h3>
                         <div className="devia-tableau" style={{ borderRadius: 8, overflow: "hidden", border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"), background: "rgba(255, 255, 255, 0.015)" }}>
                           <table style={{ width: "100%", borderCollapse: "collapse" }}>
                             <thead>
                               <tr style={{ background: "rgba(255, 255, 255, 0.025)", borderBottom: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)") }}>
-                                <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Designation</th>
-                                <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Dimensions</th>
-                                <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Unite</th>
-                                <th style={{ padding: "12px 16px", textAlign: "right", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Prix HT</th>
+                                <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Designation</th>
+                                <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Dimensions</th>
+                                <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Unite</th>
+                                <th style={{ padding: "12px 16px", textAlign: "right", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Prix HT</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -14642,7 +14659,7 @@ return (
                                   onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
                                   <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#f1f5f9", "#0f172a"), fontWeight: 500 }}>{m.designation}</td>
                                   <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#a3b1c4", "#556378") }}>{m.dimensions || "—"}</td>
-                                  <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#8391a7", "#64748b") }}>{m.unite}</td>
+                                  <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#8391a7", "#58687d") }}>{m.unite}</td>
                                   <td style={{ padding: "12px 16px", textAlign: "right", fontSize: 13, color: cl("#f59e0b", "#b45309"), fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                                     {m.prix_ht ? Number(m.prix_ht).toFixed(2) : "0.00"} <span style={{ color: "#b45309", fontSize: 11 }}>EUR</span>
                                   </td>
@@ -14730,19 +14747,19 @@ return (
                       </svg>
                     </div>
                     <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 15, fontWeight: 600, marginBottom: 6 }}>Aucun matériau dans votre catalogue</div>
-                    <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13, maxWidth: 360, margin: "0 auto", lineHeight: 1.5 }}>Cliquez sur &quot;Ajouter un matériau&quot; pour creer votre premier prix personnalise.</div>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13, maxWidth: 360, margin: "0 auto", lineHeight: 1.5 }}>Cliquez sur &quot;Ajouter un matériau&quot; pour creer votre premier prix personnalise.</div>
                   </div>
                 ) : (
                   <div className="devia-tableau" style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
                     <table style={{ width: "100%", borderCollapse: "collapse" }}>
                       <thead>
                         <tr style={{ background: "rgba(255, 255, 255, 0.025)", borderBottom: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)") }}>
-                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Categorie</th>
-                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Designation</th>
-                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Dimensions</th>
-                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Unite</th>
-                          <th style={{ padding: "12px 16px", textAlign: "right", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Prix HT</th>
-                          <th style={{ padding: "12px 16px", textAlign: "right", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Actions</th>
+                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Categorie</th>
+                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Designation</th>
+                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Dimensions</th>
+                          <th style={{ padding: "12px 16px", textAlign: "left", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Unite</th>
+                          <th style={{ padding: "12px 16px", textAlign: "right", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Prix HT</th>
+                          <th style={{ padding: "12px 16px", textAlign: "right", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 600, letterSpacing: "0.06em", textTransform: "uppercase" }}>Actions</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -14755,7 +14772,7 @@ return (
                             </td>
                             <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#f1f5f9", "#0f172a"), fontWeight: 500 }}>{m.designation}</td>
                             <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#a3b1c4", "#556378") }}>{m.dimensions || "—"}</td>
-                            <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#8391a7", "#64748b") }}>{m.unite}</td>
+                            <td style={{ padding: "12px 16px", fontSize: 13, color: cl("#8391a7", "#58687d") }}>{m.unite}</td>
                             <td style={{ padding: "12px 16px", textAlign: "right", fontSize: 13, color: cl("#10b981", "#047857"), fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                               {m.prix_ht ? Number(m.prix_ht).toFixed(2) : "0.00"} <span style={{ color: "#1f7a4c", fontSize: 11 }}>EUR</span>
                             </td>
@@ -14767,7 +14784,7 @@ return (
                                   style={{
                                     background: "transparent",
                                     border: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)"),
-                                    color: cl("#8391a7", "#64748b"),
+                                    color: cl("#8391a7", "#58687d"),
                                     borderRadius: 6,
                                     padding: "6px 8px",
                                     cursor: "pointer",
@@ -14788,7 +14805,7 @@ return (
                                   style={{
                                     background: "transparent",
                                     border: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)"),
-                                    color: cl("#8391a7", "#64748b"),
+                                    color: cl("#8391a7", "#58687d"),
                                     borderRadius: 6,
                                     padding: "6px 8px",
                                     cursor: "pointer",
@@ -14896,7 +14913,7 @@ return (
         </div>
         <div style={{ marginBottom: 24 }}>
           <h2 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>Paramètres</h2>
-          <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <span>Configurez votre entreprise et vos tarifs par défaut</span>
             {paramsSaving && (
               <span style={{ display: "inline-flex", alignItems: "center", gap: 6, color: cl("#f59e0b", "#b45309"), fontSize: 12 }}>
@@ -14932,7 +14949,7 @@ return (
             </div>
             <div>
               <div style={{ fontWeight: 600, fontSize: 14, color: cl("#f1f5f9", "#0f172a") }}>Informations entreprise</div>
-              <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 12 }}>Ces informations apparaîtront sur vos devis</div>
+              <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>Ces informations apparaîtront sur vos devis</div>
             </div>
           </div>
           {[{ label: "Nom de l'entreprise", key: "entreprise" }, { label: "SIRET", key: "siret" }, { label: "Adresse", key: "adresse" }].map(f => (
@@ -14958,7 +14975,7 @@ return (
             </div>
             <div>
               <div style={{ fontWeight: 600, fontSize: 14, color: cl("#f1f5f9", "#0f172a") }}>Tarification par defaut</div>
-              <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 12 }}>Ces valeurs s&apos;appliquent automatiquement à vos devis</div>
+              <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>Ces valeurs s&apos;appliquent automatiquement à vos devis</div>
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
@@ -14968,7 +14985,7 @@ return (
               { label: "Marge", key: "marge", suffix: "%" }
             ].map(f => (
               <div key={f.key}>
-                <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>{f.label} <span style={{ color: cl("#8391a7", "#64748b"), fontWeight: 400, textTransform: "none" }}>({f.suffix})</span></label>
+                <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>{f.label} <span style={{ color: cl("#8391a7", "#58687d"), fontWeight: 400, textTransform: "none" }}>({f.suffix})</span></label>
                 <input type="number" value={params[f.key]} onChange={e => setParams(prev => ({ ...prev, [f.key]: parseFloat(e.target.value) }))} style={inputStyle} />
               </div>
             ))}
@@ -14990,7 +15007,7 @@ return (
             </div>
             <div>
               <div style={{ fontWeight: 600, fontSize: 14, color: cl("#f1f5f9", "#0f172a") }}>Mentions legales</div>
-              <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 12 }}>Texte affiche en bas de vos devis</div>
+              <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>Texte affiche en bas de vos devis</div>
             </div>
           </div>
           <textarea value={params.mentions} onChange={e => setParams(prev => ({ ...prev, mentions: e.target.value }))} rows={3} style={{ ...inputStyle, resize: "vertical", lineHeight: 1.6 }} />
@@ -15001,7 +15018,7 @@ return (
           <div style={cardStyle}>
             <div style={{ marginBottom: 14 }}>
               <div style={{ fontWeight: 600, fontSize: 14, color: cl("#f1f5f9", "#0f172a") }}>Suivi personnalisé</div>
-              <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 12 }}>Formule personnalisée</div>
+              <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>Formule personnalisée</div>
             </div>
             <label style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", fontSize: 13, lineHeight: 1.55, color: cl("#c6d1de", "#334155") }}>
               <input type="checkbox" checked={params.suiviPersonnalise === true}
@@ -15041,7 +15058,7 @@ return (
       <div>
         <div style={{ marginBottom: 24 }}>
           <h2 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", marginBottom: 4 }}>Mon compte</h2>
-          <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13 }}>Aperçu de votre activité DEVIA</div>
+          <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13 }}>Aperçu de votre activité DEVIA</div>
         </div>
 
         {/* Card Identite + Plan */}
@@ -15198,7 +15215,7 @@ return (
                 </div>
                 <div style={{ textAlign: "left" }}>
                   <div style={{ fontSize: 13, fontWeight: 600, color: cl("#f1f5f9", "#0f172a"), marginBottom: 1 }}>Infos entreprise</div>
-                  <div style={{ fontSize: 11, color: cl("#8391a7", "#64748b") }}>{showInfosEntreprise ? "Cliquez pour replier" : "Cliquez pour déplier"}</div>
+                  <div style={{ fontSize: 11, color: cl("#8391a7", "#58687d") }}>{showInfosEntreprise ? "Cliquez pour replier" : "Cliquez pour déplier"}</div>
                 </div>
               </div>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8391a7" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
@@ -15214,45 +15231,45 @@ return (
               }}>
                 {/* Bloc 1 - Identite legale */}
                 <div style={{ marginTop: 16, marginBottom: 14 }}>
-                  <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 10 }}>Identite</div>
+                  <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 10 }}>Identite</div>
                   <div style={{ display: "grid", gap: 10 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", background: cl("rgba(255, 255, 255, 0.02)", "rgba(0, 0, 0, 0.03)"), border: cl("1px solid rgba(255, 255, 255, 0.04)", "1px solid rgba(15, 23, 42, 0.08)"), borderRadius: 6 }}>
                       <span style={{ color: cl("#a3b1c4", "#556378"), fontSize: 12 }}>Nom de l'entreprise</span>
-                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500, textAlign: "right" }}>{params.entreprise || <span style={{ color: "#64748b", fontStyle: "italic" }}>Non renseigne</span>}</span>
+                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500, textAlign: "right" }}>{params.entreprise || <span style={{ color: cl("#8391a7", "#58687d"), fontStyle: "italic" }}>Non renseigne</span>}</span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", background: cl("rgba(255, 255, 255, 0.02)", "rgba(0, 0, 0, 0.03)"), border: cl("1px solid rgba(255, 255, 255, 0.04)", "1px solid rgba(15, 23, 42, 0.08)"), borderRadius: 6 }}>
                       <span style={{ color: cl("#a3b1c4", "#556378"), fontSize: 12 }}>SIRET</span>
-                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500, fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{params.siret || <span style={{ color: "#64748b", fontStyle: "italic" }}>Non renseigne</span>}</span>
+                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500, fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{params.siret || <span style={{ color: cl("#8391a7", "#58687d"), fontStyle: "italic" }}>Non renseigne</span>}</span>
                     </div>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", padding: "10px 12px", background: cl("rgba(255, 255, 255, 0.02)", "rgba(0, 0, 0, 0.03)"), border: cl("1px solid rgba(255, 255, 255, 0.04)", "1px solid rgba(15, 23, 42, 0.08)"), borderRadius: 6, gap: 12 }}>
                       <span style={{ color: cl("#a3b1c4", "#556378"), fontSize: 12, flexShrink: 0 }}>Adresse</span>
-                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500, textAlign: "right" }}>{params.adresse || <span style={{ color: "#64748b", fontStyle: "italic" }}>Non renseignee</span>}</span>
+                      <span style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 13, fontWeight: 500, textAlign: "right" }}>{params.adresse || <span style={{ color: cl("#8391a7", "#58687d"), fontStyle: "italic" }}>Non renseignee</span>}</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Bloc 2 - Parametres financiers */}
                 <div style={{ marginBottom: 6 }}>
-                  <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 10 }}>Paramètres financiers</div>
+                  <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", marginBottom: 10 }}>Paramètres financiers</div>
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
                     <div style={{ background: cl("rgba(255, 255, 255, 0.02)", "rgba(0, 0, 0, 0.03)"), border: cl("1px solid rgba(255, 255, 255, 0.04)", "1px solid rgba(15, 23, 42, 0.08)"), borderRadius: 6, padding: 12, textAlign: "center" }}>
-                      <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>Taux horaire</div>
-                      <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>{params.tauxHoraire}<span style={{ color: cl("#8391a7", "#64748b"), fontSize: 12, marginLeft: 2 }}>EUR/h</span></div>
+                      <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>Taux horaire</div>
+                      <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>{params.tauxHoraire}<span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12, marginLeft: 2 }}>EUR/h</span></div>
                     </div>
                     <div style={{ background: cl("rgba(255, 255, 255, 0.02)", "rgba(0, 0, 0, 0.03)"), border: cl("1px solid rgba(255, 255, 255, 0.04)", "1px solid rgba(15, 23, 42, 0.08)"), borderRadius: 6, padding: 12, textAlign: "center" }}>
-                      <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>TVA</div>
-                      <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>{params.tva}<span style={{ color: cl("#8391a7", "#64748b"), fontSize: 12, marginLeft: 2 }}>%</span></div>
+                      <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>TVA</div>
+                      <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>{params.tva}<span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12, marginLeft: 2 }}>%</span></div>
                     </div>
                     <div style={{ background: cl("rgba(255, 255, 255, 0.02)", "rgba(0, 0, 0, 0.03)"), border: cl("1px solid rgba(255, 255, 255, 0.04)", "1px solid rgba(15, 23, 42, 0.08)"), borderRadius: 6, padding: 12, textAlign: "center" }}>
-                      <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>Marge</div>
-                      <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>{params.marge}<span style={{ color: cl("#8391a7", "#64748b"), fontSize: 12, marginLeft: 2 }}>%</span></div>
+                      <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>Marge</div>
+                      <div style={{ color: cl("#f1f5f9", "#0f172a"), fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>{params.marge}<span style={{ color: cl("#8391a7", "#58687d"), fontSize: 12, marginLeft: 2 }}>%</span></div>
                     </div>
                   </div>
                 </div>
 
                 {/* Lien vers Parametres */}
                 <div style={{ marginTop: 14, paddingTop: 12, borderTop: cl("1px solid rgba(255, 255, 255, 0.04)", "1px solid rgba(15, 23, 42, 0.08)"), display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                  <div style={{ color: "#64748b", fontSize: 11, lineHeight: 1.4 }}>
+                  <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, lineHeight: 1.4 }}>
                     Pour modifier ces informations,<br/>rendez-vous dans <span style={{ color: cl("#a3b1c4", "#556378") }}>Paramètres</span>.
                   </div>
                   <button onClick={() => setActiveTab("parametres")}
@@ -15478,10 +15495,10 @@ return (
                     }}>
                       {s.icon}
                     </div>
-                    <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 500, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 4 }}>{s.label}</div>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 500, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 4 }}>{s.label}</div>
                     <div style={{ fontSize: 20, fontWeight: 700, color: cl("#f1f5f9", "#162032"), letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", lineHeight: 1.1 }}>{s.val}</div>
                     {s.sub && (
-                      <div style={{ marginTop: 6, color: "#64748b", fontSize: 10, fontVariantNumeric: "tabular-nums" }}>{s.sub}</div>
+                      <div style={{ marginTop: 6, color: cl("#8391a7", "#58687d"), fontSize: 10, fontVariantNumeric: "tabular-nums" }}>{s.sub}</div>
                     )}
                   </div>
                 ))}
@@ -15505,7 +15522,7 @@ return (
                           style={{ padding: "5px 11px", borderRadius: 12, cursor: "pointer", fontSize: 11, fontWeight: 500,
                             border: "1px solid " + (graphesActifs[gr.id] === true ? "rgba(245, 158, 11,0.5)" : cl("rgba(255,255,255,0.08)", "rgba(0,0,0,0.10)")),
                             background: graphesActifs[gr.id] === true ? "rgba(245, 158, 11,0.10)" : "transparent",
-                            color: graphesActifs[gr.id] === true ? cl("#f59e0b", "#b45309") : "#64748b", transition: "all 0.12s" }}>
+                            color: graphesActifs[gr.id] === true ? cl("#f59e0b", "#b45309") : cl("#8391a7", "#58687d"), transition: "all 0.12s" }}>
                           {gr.titre}
                         </button>
                       ))}
@@ -15513,7 +15530,7 @@ return (
                     <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
                       {LISTE_GRAPHES.filter(gr => graphesActifs[gr.id] === true).map(gr => (
                         <div key={gr.id} style={{ background: cl("rgba(255, 255, 255, 0.02)", "rgba(0, 0, 0, 0.03)"), borderRadius: 8, padding: 18, border: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)") }}>
-                          <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 11, fontWeight: 500, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 10 }}>{gr.titre}</div>
+                          <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, fontWeight: 500, letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: 10 }}>{gr.titre}</div>
                           {gr.rendu()}
                         </div>
                       ))}
@@ -15541,6 +15558,7 @@ return (
         zIndex: 1000, padding: 16,
         animation: "fadeInUp 0.18s ease-out"
       }}
+      data-echap="fermer"
       onClick={(e) => { if (e.target === e.currentTarget && !savingRename) { setRenameProjectModal(null); setRenameProjectName(""); setRenameError(null); } }}>
       <div style={{
         background: "rgba(22, 32, 50, 0.95)",
@@ -15556,13 +15574,13 @@ return (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: 24, gap: 12 }}>
           <div>
             <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.015em", marginBottom: 4 }}>Renommer le projet</h2>
-            <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13 }}>Modifiez le nom de ce projet</div>
+            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13 }}>Modifiez le nom de ce projet</div>
           </div>
           <button onClick={() => { if (!savingRename) { setRenameProjectModal(null); setRenameProjectName(""); setRenameError(null); } }}
             style={{
               background: cl("rgba(255, 255, 255, 0.04)", "rgba(0, 0, 0, 0.04)"),
               border: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)"),
-              color: cl("#8391a7", "#64748b"),
+              color: cl("#8391a7", "#58687d"),
               cursor: savingRename ? "not-allowed" : "pointer",
               borderRadius: 6,
               padding: 8,
@@ -15661,6 +15679,7 @@ return (
         zIndex: 1001, padding: 16,
         animation: "fadeInUp 0.18s ease-out"
       }}
+      data-echap="fermer"
       onClick={(e) => { if (e.target === e.currentTarget && !deletingGroup) setDeleteConfirmGroup(null); }}>
       <div style={{
         background: "rgba(22, 32, 50, 0.95)",
@@ -15748,6 +15767,7 @@ return (
         zIndex: 1000, padding: 16,
         animation: "fadeInUp 0.18s ease-out"
       }}
+      data-echap="fermer"
       onClick={(e) => { if (e.target === e.currentTarget && !savingGroup) { setShowGroupModal(false); setNewGroupName(""); setGroupError(null); setEditingGroupId(null); } }}>
       <div style={{
         background: "rgba(22, 32, 50, 0.95)",
@@ -15763,13 +15783,13 @@ return (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: 24, gap: 12 }}>
           <div>
             <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.015em", marginBottom: 4 }}>{editingGroupId ? "Renommer le groupe" : "Nouveau groupe"}</h2>
-            <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13 }}>{editingGroupId ? "Modifiez le nom du groupe" : "Organisez vos projets par categorie"}</div>
+            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13 }}>{editingGroupId ? "Modifiez le nom du groupe" : "Organisez vos projets par categorie"}</div>
           </div>
           <button onClick={() => { if (!savingGroup) { setShowGroupModal(false); setNewGroupName(""); setGroupError(null); setEditingGroupId(null); } }}
             style={{
               background: cl("rgba(255, 255, 255, 0.04)", "rgba(0, 0, 0, 0.04)"),
               border: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)"),
-              color: cl("#8391a7", "#64748b"),
+              color: cl("#8391a7", "#58687d"),
               cursor: savingGroup ? "not-allowed" : "pointer",
               borderRadius: 6,
               padding: 8,
@@ -15902,7 +15922,7 @@ return (
           </div>
           <div style={{ flex: 1 }}>
             <h2 style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.015em", marginBottom: 4 }}>Génération en cours</h2>
-            <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 12 }}>DEVIA prépare votre devis...</div>
+            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 12 }}>DEVIA prépare votre devis...</div>
           </div>
         </div>
 
@@ -15925,7 +15945,7 @@ return (
               boxShadow: "none"
             }}/>
           </div>
-          <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", fontSize: 11, color: cl("#8391a7", "#64748b") }}>
+          <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", fontSize: 11, color: cl("#8391a7", "#58687d") }}>
             <span>Progression</span>
             <span style={{ fontFamily: "ui-monospace, monospace", color: cl("#f59e0b", "#b45309"), fontWeight: 600 }}>{loadingProgress}%</span>
           </div>
@@ -16001,7 +16021,7 @@ return (
                   flex: 1,
                   fontSize: 13,
                   fontWeight: status === "active" ? 600 : 500,
-                  color: status === "pending" ? cl("#8391a7", "#64748b") : cl("#f1f5f9", "#0f172a"),
+                  color: status === "pending" ? cl("#8391a7", "#58687d") : cl("#f1f5f9", "#0f172a"),
                   transition: "color 0.25s"
                 }}>
                   {step.label}
@@ -16020,7 +16040,7 @@ return (
           paddingTop: 16,
           borderTop: cl("1px solid rgba(255, 255, 255, 0.05)", "1px solid rgba(0, 0, 0, 0.08)"),
           fontSize: 11,
-          color: "#64748b",
+          color: cl("#8391a7", "#58687d"),
           textAlign: "center",
           letterSpacing: "0.02em"
         }}>
@@ -16040,6 +16060,7 @@ return (
         zIndex: 1000, padding: 16,
         animation: "fadeInUp 0.18s ease-out"
       }}
+      data-echap="fermer"
       onClick={(e) => { if (e.target === e.currentTarget) { setShowAddCatalogModal(false); resetCatalogForm(); } }}>
       <div style={{
         background: "rgba(22, 32, 50, 0.95)",
@@ -16057,13 +16078,13 @@ return (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", marginBottom: 24, gap: 12 }}>
           <div>
             <h2 style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.015em", marginBottom: 4 }}>{editingCatalogId ? "Modifier un matériau" : "Ajouter un matériau"}</h2>
-            <div style={{ color: cl("#8391a7", "#64748b"), fontSize: 13 }}>{editingCatalogId ? "Mettez à jour les informations" : "Ajoutez un prix à votre catalogue personnel"}</div>
+            <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 13 }}>{editingCatalogId ? "Mettez à jour les informations" : "Ajoutez un prix à votre catalogue personnel"}</div>
           </div>
           <button onClick={() => { setShowAddCatalogModal(false); resetCatalogForm(); }}
             style={{
               background: cl("rgba(255, 255, 255, 0.04)", "rgba(0, 0, 0, 0.04)"),
               border: cl("1px solid rgba(255, 255, 255, 0.06)", "1px solid rgba(0, 0, 0, 0.09)"),
-              color: cl("#8391a7", "#64748b"),
+              color: cl("#8391a7", "#58687d"),
               cursor: "pointer",
               borderRadius: 6,
               padding: 8,
@@ -16138,7 +16159,7 @@ return (
                       boxShadow: "0 8px 24px rgba(0, 0, 0, 0.4)",
                       zIndex: 100
                     }}>
-                      <div style={{ padding: "6px 12px 4px 12px", color: cl("#8391a7", "#64748b"), fontSize: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Changer le type</div>
+                      <div style={{ padding: "6px 12px 4px 12px", color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Changer le type</div>
                       {Object.entries(MATERIAL_TYPES).map(([t2, c]) => (
                         <button key={t2} type="button"
                           onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); setTypeOverride(t2); setShowTypeMenu(false); }}
@@ -16200,7 +16221,7 @@ return (
 
           {/* Prix HT */}
           <div>
-            <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Prix HT <span style={{ color: cl("#8391a7", "#64748b"), fontWeight: 400, textTransform: "none" }}>(EUR)</span> <span style={{ color: cl("#f59e0b", "#b45309") }}>*</span></label>
+            <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Prix HT <span style={{ color: cl("#8391a7", "#58687d"), fontWeight: 400, textTransform: "none" }}>(EUR)</span> <span style={{ color: cl("#f59e0b", "#b45309") }}>*</span></label>
             <input type="number" step="0.01" min="0" value={catalogForm.prix_ht}
               onChange={(e) => setCatalogForm({ ...catalogForm, prix_ht: e.target.value })}
               placeholder="Ex: 12.50"
@@ -16209,7 +16230,7 @@ return (
 
           {/* Notes */}
           <div>
-            <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Notes <span style={{ color: cl("#8391a7", "#64748b"), fontWeight: 400, textTransform: "none" }}>(optionnel)</span></label>
+            <label style={{ display: "block", color: cl("#a3b1c4", "#556378"), fontSize: 11, marginBottom: 8, fontWeight: 500, letterSpacing: "0.04em", textTransform: "uppercase" }}>Notes <span style={{ color: cl("#8391a7", "#58687d"), fontWeight: 400, textTransform: "none" }}>(optionnel)</span></label>
             <input type="text" value={catalogForm.notes}
               onChange={(e) => setCatalogForm({ ...catalogForm, notes: e.target.value })}
               placeholder="Ex: Fournisseur X, classe C24..."
