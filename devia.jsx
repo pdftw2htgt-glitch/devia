@@ -8412,7 +8412,7 @@ function Viewer3D({ params, onMetre }) {
     }
     const ground = new THREE.Mesh(
       geoSol,
-      new THREE.MeshStandardMaterial({ color: 0x1a1f2e, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, transparent: aDuEnterre, opacity: aDuEnterre ? 0.22 : 1, depthWrite: (aDuEnterre === false) })
+      new THREE.MeshStandardMaterial({ color: (params.fond3D === "blanc") ? 0xd5dce5 : 0x1a1f2e, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide, transparent: aDuEnterre, opacity: aDuEnterre ? 0.22 : 1, depthWrite: (aDuEnterre === false) })
     );
     ground.rotation.x = -Math.PI/2;
     ground.receiveShadow = true;
@@ -9066,11 +9066,343 @@ function categorieToType(categorie) {
 }
 // ====================================================
 
+// ============================================================
+// ATELIER (nouveau DEVIA, 09/12) : VIA, l assistant charpente, au centre.
+// VIA ne calcule rien elle-meme. Elle lit l etat du projet calcule par le moteur
+// (sections EC5, charges de la commune, metre), explique, et propose des changements
+// que le charpentier accepte ou non. Le moteur reste la seule source des chiffres.
+// ============================================================
+const VIA_TYPES = {
+  carport: "Carport", charpente_trad: "Charpente traditionnelle", monopente: "Monopente",
+  hangar: "Hangar", appentis: "Appentis", "4_pans": "Toit 4 pans", terrasse: "Terrasse bois",
+  etage: "Plancher d'étage", balcon: "Balcon", garde_corps: "Garde-corps",
+};
+const VIA_COUVERTURES = ["tuile_terre", "tuile_beton", "ardoise", "bac_acier", "zinc", "shingle", "fibrociment"];
+const VIA_ESSENCES = ["sapin", "epicea", "douglas", "chene", "meleze"];
+const VIA_LIMITES = { longueur: [1, 40], largeur: [1, 30], hauteur: [1, 12], pente: [0, 60], debord: [0, 1.5], carport_faitage: [25, 75] };
+const VIA_EXEMPLES = [
+  "Carport 2 pans 6 x 5 m à Rumilly, tuiles",
+  "Charpente traditionnelle 10 x 8 m, pente 35°, à Annecy",
+  "Appentis 4 x 3 m contre un mur, bac acier",
+];
+const VIA_SYSTEME =
+  "Tu es VIA, l'assistant charpente du logiciel DEVIA. Tu travailles avec un charpentier professionnel : c'est lui qui décide, toi tu l'aides. " +
+  "Tu le tutoies et tu parles comme un collègue d'atelier, en phrases courtes (6 phrases au plus).\n" +
+  "REGLES :\n" +
+  "1. Tu ne calcules jamais toi-même une section, une charge, une longueur ou un volume. Les seuls chiffres que tu peux donner sont ceux du bloc ETAT DU PROJET, calculés par le moteur de DEVIA (Eurocode 5, NF EN 1991-1-3 pour la neige, NF EN 1991-1-4 pour le vent). Si un chiffre n'y est pas, dis que DEVIA ne l'a pas calculé.\n" +
+  "2. Quand tu cites une section ou une charge, donne la source en quelques mots (Eurocode 5, zone de neige...) et rappelle qu'une section est à valider.\n" +
+  "3. Pour créer ou modifier la structure, remplis le champ projet avec seulement les valeurs qui changent. Le moteur recalcule ensuite : ne donne aucun chiffre sur la nouvelle version dans la même réponse, dis simplement ce que tu as changé.\n" +
+  "4. S'il manque une information indispensable (type d'ouvrage, longueur, largeur, commune), demande-la et propose 2 ou 3 réponses courtes dans propositions.\n" +
+  "5. Une pièce listée dans pieces_sans_section_ec5 n'a pas de section calculée : dis-le franchement, sans en inventer une.\n" +
+  "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
+  "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
+  "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
+  "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
+  "COUVERTURES : tuile_terre, tuile_beton, ardoise, bac_acier, zinc, shingle, fibrociment. ESSENCES : sapin, epicea, douglas, chene, meleze.\n" +
+  "Unités : longueur (le long du faîtage), largeur et hauteur (sous sablière) en mètres, pente en degrés, debord (dépassée de toiture) en mètres.\n" +
+  "REPONDS UNIQUEMENT avec un objet JSON, sans aucun texte autour :\n" +
+  "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"propositions\": [\"réponse courte\"]}\n" +
+  "propositions : de 0 à 3 réponses courtes (moins de 40 caractères) que le charpentier peut choisir d'un clic.";
+
+// Commune -> nom officiel, code INSEE, altitude et zone sismique (memes services que le formulaire).
+async function localiserCommune(texte) {
+  const q = String(texte || "").trim();
+  if (q === "") return null;
+  let lieu = { commune: q, citycode: "", altitude: 200, sismique: "", localisee: false };
+  try {
+    const r = await fetchBAN("q=" + encodeURIComponent(q) + "&type=municipality&limit=1");
+    if (r && r.ok) {
+      const d = await r.json();
+      const f = d.features && d.features[0];
+      if (f && f.properties) {
+        const cp = f.properties.postcode || "";
+        lieu = {
+          commune: (f.properties.city || f.properties.name) + (cp ? " " + cp : ""),
+          citycode: f.properties.citycode || "", altitude: 200, sismique: "", localisee: true,
+          lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0],
+        };
+      }
+    }
+  } catch (e) { console.warn("[DEVIA] Atelier : commune non localisee", e); }
+  if (lieu.localisee) {
+    try {
+      const ra = await fetch("https://api.open-meteo.com/v1/elevation?latitude=" + lieu.lat + "&longitude=" + lieu.lng);
+      if (ra.ok) {
+        const da = await ra.json();
+        if (da.elevation && da.elevation.length > 0) lieu.altitude = Math.round(da.elevation[0]);
+      }
+    } catch (e) { console.warn("[DEVIA] Atelier : altitude indisponible", e); }
+    try {
+      const rs = await fetch("https://georisques.gouv.fr/api/v1/zonage_sismique?code_insee=" + encodeURIComponent(lieu.citycode));
+      if (rs.ok) {
+        const js = await rs.json();
+        const z = js && js.data && js.data[0] && js.data[0].code_zone;
+        if (z) lieu.sismique = String(z);
+      }
+    } catch (e) { console.warn("[DEVIA] Atelier : zone sismique indisponible", e); }
+  }
+  return lieu;
+}
+
+// Ne garde des propositions de VIA que des valeurs que le moteur sait lire.
+function nettoyerProjetVIA(brut) {
+  const p = {};
+  if (brut === null || (typeof brut === "object") === false) return p;
+  if (typeof brut.type_projet === "string" && VIA_TYPES[brut.type_projet]) p.type_projet = brut.type_projet;
+  Object.keys(VIA_LIMITES).forEach((cle) => {
+    const v = parseFloat(brut[cle]);
+    if (Number.isFinite(v) && v >= VIA_LIMITES[cle][0] && v <= VIA_LIMITES[cle][1]) {
+      p[cle] = (cle === "carport_faitage") ? String(Math.round(v)) : v;
+    }
+  });
+  if (["1", "2", "4"].indexOf(String(brut.carport_pans)) >= 0) p.carport_pans = String(brut.carport_pans);
+  if (VIA_COUVERTURES.indexOf(brut.couverture) >= 0) p.couverture = brut.couverture;
+  if (VIA_ESSENCES.indexOf(brut.essence) >= 0) p.essence = brut.essence;
+  return p;
+}
+
+// Premier objet JSON complet d une reponse (accolades equilibrees, chaines respectees).
+function extraireJSONVIA(texte) {
+  const s = String(texte || "").replace(/\x60\x60\x60json|\x60\x60\x60/g, "");
+  const debut = s.indexOf("{");
+  if (debut < 0) return null;
+  let prof = 0, dansChaine = false, echap = false;
+  for (let i = debut; i < s.length; i++) {
+    const c = s[i];
+    if (echap) { echap = false; continue; }
+    if (c === "\\") { echap = true; continue; }
+    if (c === "\"") { dansChaine = (dansChaine === false); continue; }
+    if (dansChaine) continue;
+    if (c === "{") prof++;
+    else if (c === "}") { prof--; if (prof === 0) { try { return JSON.parse(s.slice(debut, i + 1)); } catch (e) { return null; } } }
+  }
+  return null;
+}
+
+function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId }) {
+  const cle = "devia_atelier_" + (userId || "local");
+  const relire = () => {
+    try { const s = localStorage.getItem(cle); return s ? JSON.parse(s) : null; } catch (e) { return null; }
+  };
+  const ACCUEIL = { role: "via", texte: "Salut, je suis VIA. Décris-moi ton ouvrage (type, dimensions, commune) : je prépare la structure, DEVIA calcule les sections et les charges du terrain, et je t'explique chaque choix. Tu gardes la main sur tout.", propositions: VIA_EXEMPLES };
+  const [messages, setMessages] = useState(() => { const s = relire(); return (s && Array.isArray(s.messages) && s.messages.length > 0) ? s.messages : [ACCUEIL]; });
+  const [projet, setProjet] = useState(() => { const s = relire(); return (s && s.projet) ? s.projet : {}; });
+  const [lieu, setLieu] = useState(() => { const s = relire(); return (s && s.lieu) ? s.lieu : null; });
+  const [saisie, setSaisie] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [metre, setMetre] = useState(null);
+  const [metreBrut, setMetreBrut] = useState(null);
+  const finRef = useRef(null);
+
+  useEffect(() => {
+    try { localStorage.setItem(cle, JSON.stringify({ messages: messages.slice(-40), projet, lieu })); } catch (e) { /* stockage indisponible */ }
+  }, [messages, projet, lieu]);
+  useEffect(() => { if (finRef.current) finRef.current.scrollTop = finRef.current.scrollHeight; }, [messages, enCours]);
+
+  const zone = lieu ? getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "") : null;
+  const pret = (typeof projet.type_projet === "string") && (projet.longueur > 0) && (projet.largeur > 0 || projet.type_projet === "garde_corps");
+  const params3D = pret ? {
+    hauteur: 3, pente: 35, couverture: "tuile_terre", essence: "sapin",
+    ...projet,
+    sk: zone ? zone.sk : 0.45, dS: zone ? zone.dS : 0, altitude: lieu ? lieu.altitude : 200,
+    mode3D: "technique", vue3D: "assemble", fond3D: themeMode === "light" ? "blanc" : "noir", sectionMode: "conseillee",
+  } : null;
+  let secs = null;
+  try { secs = (metre && params3D) ? calculerSectionsCharpente(metre, params3D, params3D.sk) : null; } catch (e) { secs = null; }
+
+  // Ce que VIA voit : uniquement des chiffres sortis du moteur.
+  const etatProjet = () => {
+    const pieces = (metre && metre.groupes) ? metre.groupes.map((g) => {
+      const s = secs ? secs[g.nom] : null;
+      const c = (s && s.conseillee) ? s.conseillee : null;
+      return {
+        nom: g.nom, nombre: g.nombre, section_dessinee_mm: g.section[1] + " x " + g.section[0],
+        longueur_max_m: Math.round(g.longueurUnitMax * 100) / 100,
+        section_ec5_conseillee: c ? (c.b + " x " + c.h + " " + c.classe) : null,
+        taux_travail_pct: (c && c.tauxMax) ? Math.round(c.tauxMax) : null,
+      };
+    }) : [];
+    const porteuses = ["Chevron", "Panne", "Panne faitiere", "Sabliere", "Arbaletrier", "Entrait", "Poteau", "Poincon", "Contrefiche", "Aretier", "Empannon", "Solive", "Porteuse", "Poutre porteuse", "Muraillere"];
+    return {
+      projet: pret ? params3D : projet,
+      lieu: lieu ? { commune: lieu.commune, altitude_m: lieu.altitude, localisee: lieu.localisee } : null,
+      charges: zone ? {
+        zone_neige: zone.neige, sk_kN_m2: zone.sk, neige_avec_altitude_kN_m2: zone.skAltitude,
+        commune_hors_table_neige: zone.inconnue, zone_vent: zone.vent, qb_kN_m2: zone.qb, zone_sismique: zone.sismique,
+      } : "commune non renseignée : charges par défaut (sk 0,45)",
+      resultats: metre ? {
+        volume_bois_m3: Math.round((metre.totalVolume || 0) * 1000) / 1000, nombre_pieces: metre.nbPieces,
+        pieces: pieces,
+        pieces_sans_section_ec5: pieces.filter((x) => porteuses.indexOf(x.nom) >= 0 && x.section_ec5_conseillee === null).map((x) => x.nom),
+        hypotheses: secs && secs._hyp ? secs._hyp : null,
+      } : null,
+    };
+  };
+
+  const envoyer = async (texteBrut) => {
+    const texte = String(texteBrut || "").trim();
+    if (texte === "" || enCours) return;
+    const historique = messages.filter((m) => m.role === "moi" || (m.role === "via" && m.erreur === undefined)).slice(-12);
+    setMessages((prev) => [...prev, { role: "moi", texte }]);
+    setSaisie("");
+    setEnCours(true);
+    const msgs = [];
+    historique.forEach((m) => {
+      const role = m.role === "moi" ? "user" : "assistant";
+      if (msgs.length === 0 && role === "assistant") return;
+      if (msgs.length > 0 && msgs[msgs.length - 1].role === role) { msgs[msgs.length - 1].content += "\n" + m.texte; return; }
+      msgs.push({ role, content: m.texte });
+    });
+    const dernier = "ETAT DU PROJET (calculé par DEVIA) :\n" + JSON.stringify(etatProjet()) + "\n\nMESSAGE DU CHARPENTIER :\n" + texte;
+    if (msgs.length > 0 && msgs[msgs.length - 1].role === "user") msgs[msgs.length - 1].content += "\n\n" + dernier;
+    else msgs.push({ role: "user", content: dernier });
+    try {
+      const rep = await fetch("/api/chat", {
+        method: "POST", headers: await enTetesIA(),
+        body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: 1500, output_config: { effort: "low" }, system: VIA_SYSTEME, messages: msgs }),
+      });
+      if (rep.status === 429) throw new Error("VIA a atteint la limite d'usage pour le moment. Réessaie un peu plus tard.");
+      if (rep.ok === false) throw new Error("VIA ne répond pas (erreur " + rep.status + "). Réessaie dans un instant.");
+      const data = await rep.json();
+      const bloc = (data && Array.isArray(data.content)) ? data.content.find((b) => b && b.type === "text" && b.text) : null;
+      const brut = bloc ? bloc.text : "";
+      const j = extraireJSONVIA(brut);
+      const reponse = (j && typeof j.reponse === "string") ? j.reponse : (brut || "Je n'ai pas compris, peux-tu reformuler ?");
+      const propositions = (j && Array.isArray(j.propositions)) ? j.propositions.filter((x) => typeof x === "string").slice(0, 3) : [];
+      const changements = j ? nettoyerProjetVIA(j.projet) : {};
+      if (Object.keys(changements).length > 0) {
+        setProjet((prev) => {
+          const nouveau = { ...prev, ...changements };
+          if (changements.type_projet && (changements.type_projet === prev.type_projet) === false && (changements.type_projet === "carport") === false) {
+            delete nouveau.carport_pans; delete nouveau.carport_faitage;
+          }
+          return nouveau;
+        });
+        setMetre(null); setMetreBrut(null);
+      }
+      if (j && typeof j.commune === "string" && (j.commune.trim() === "") === false && (lieu === null || (j.commune.trim() === lieu.commune) === false)) {
+        localiserCommune(j.commune).then((l) => { if (l) setLieu(l); });
+      }
+      setMessages((prev) => [...prev, { role: "via", texte: reponse, propositions }]);
+    } catch (e) {
+      setMessages((prev) => [...prev, { role: "via", texte: e.message || "VIA ne répond pas. Réessaie dans un instant.", erreur: true }]);
+    }
+    setEnCours(false);
+  };
+
+  const recommencer = () => {
+    setMessages([ACCUEIL]); setProjet({}); setLieu(null); setMetre(null); setMetreBrut(null); setSaisie("");
+  };
+
+  const exporterIFC = () => {
+    if (metreBrut === null || metreBrut.length === 0 || params3D === null) return;
+    const ifc = genererIFC(metreBrut, params3D);
+    const blob = new Blob([ifc], { type: "application/x-step" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "devia_" + (projet.type_projet || "structure") + ".ifc";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const titre = pret
+    ? (VIA_TYPES[projet.type_projet] || projet.type_projet) + (projet.type_projet === "carport" && projet.carport_pans ? " " + projet.carport_pans + " pan" + (projet.carport_pans === "1" ? "" : "s") : "") + " · " + fmt(projet.longueur, 2) + " × " + fmt(projet.largeur || 0, 2) + " m"
+    : "Aucune structure pour l'instant";
+  const carte = { ...cardStyle, padding: 0, marginBottom: 0, display: "flex", flexDirection: "column", height: 640, overflow: "hidden" };
+  const chiffre = (label, valeur, detail) => (
+    <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 6, padding: "10px 12px", minWidth: 0 }}>
+      <div style={{ fontSize: 11, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}</div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: t.textPrimary, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>{valeur}</div>
+      {detail ? <div style={{ fontSize: 11, color: t.textMuted, marginTop: 1 }}>{detail}</div> : null}
+    </div>
+  );
+  const derniereVia = (() => { for (let i = messages.length - 1; i >= 0; i--) { if (messages[i].role === "via") return i; } return -1; })();
+
+  return (
+    <div>
+      <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", gap: 16 }}>
+        <section style={carte} aria-label="VIA, l'assistant charpente">
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid " + t.cardBorder }}>
+            <div style={{ width: 30, height: 30, borderRadius: 6, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#b45309"), display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>V</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 600, fontSize: 15, color: t.textPrimary }}>VIA</div>
+              <div style={{ fontSize: 12, color: t.textMuted }}>ton assistant charpente</div>
+            </div>
+            <button type="button" onClick={recommencer} style={{ ...btnSecondary, padding: "6px 12px", fontSize: 12.5 }}>Nouveau projet</button>
+          </div>
+          <div ref={finRef} style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+            {messages.map((m, i) => m.role === "moi" ? (
+              <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "9px 12px", fontSize: 14, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
+            ) : (
+              <div key={i} style={{ maxWidth: "94%" }}>
+                <div style={{ fontSize: 14, lineHeight: 1.6, color: m.erreur ? cl("#fca5a5", "#b91c1c") : t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
+                {i === derniereVia && enCours === false && Array.isArray(m.propositions) && m.propositions.length > 0 ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                    {m.propositions.map((p, k) => (
+                      <button key={k} type="button" onClick={() => envoyer(p)} style={{ ...btnSecondary, padding: "6px 11px", fontSize: 12.5, fontWeight: 500 }}>{p}</button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+            {enCours ? <div style={{ fontSize: 13, color: t.textMuted }}>VIA réfléchit…</div> : null}
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); envoyer(saisie); }} style={{ display: "flex", gap: 8, alignItems: "flex-end", padding: 12, borderTop: "1px solid " + t.cardBorder }}>
+            <textarea value={saisie} rows={2} onChange={(e) => setSaisie(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && e.shiftKey === false) { e.preventDefault(); envoyer(saisie); } }}
+              placeholder="Demande à VIA : un ouvrage, une modification, une question"
+              aria-label="Message pour VIA"
+              style={{ flex: 1, resize: "none", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 6, padding: "10px 12px", color: t.textPrimary, fontSize: 14, fontFamily: "inherit", lineHeight: 1.45 }} />
+            <button type="submit" aria-label="Envoyer à VIA" style={{ ...btnPrimary, padding: "10px 14px", opacity: enCours ? 0.6 : 1 }}>Envoyer</button>
+          </form>
+        </section>
+
+        <section style={carte} aria-label="Structure du projet">
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid " + t.cardBorder }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 15, color: t.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre}</div>
+              <div style={{ fontSize: 12, color: t.textMuted }}>{lieu ? lieu.commune + " · altitude " + lieu.altitude + " m" : "Commune à préciser"}</div>
+            </div>
+            {metreBrut && metreBrut.length > 0 ? (
+              <button type="button" onClick={exporterIFC} style={{ ...btnPrimary, padding: "8px 14px", fontSize: 13 }}>Ouvrir dans Cadwork (IFC)</button>
+            ) : null}
+          </div>
+          <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
+            {params3D ? (
+              <Viewer3D key={JSON.stringify(params3D)} params={params3D} onMetre={(agg, brut) => { setMetre(agg); setMetreBrut(brut); }} />
+            ) : (
+              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: t.textMuted, fontSize: 14, lineHeight: 1.6 }}>
+                La structure s'affichera ici dès que VIA connaîtra le type d'ouvrage et ses dimensions.
+              </div>
+            )}
+          </div>
+          <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, padding: 12, borderTop: "1px solid " + t.cardBorder }}>
+            {chiffre("Volume bois", metre ? fmt(metre.totalVolume || 0, 3) + " m³" : "-", null)}
+            {chiffre("Pièces", metre ? String(metre.nbPieces) : "-", null)}
+            {chiffre("Neige", zone ? fmt(zone.skAltitude, 2) + " kN/m²" : "-", zone ? "zone " + zone.neige + (zone.inconnue ? " (supposée)" : "") : "commune à préciser")}
+            {chiffre("Vent", zone ? "zone " + zone.vent : "-", zone ? "qb " + fmt(zone.qb, 2) + " kN/m²" : null)}
+          </div>
+        </section>
+      </div>
+      {metre && params3D ? (
+        <div style={{ ...cardStyle, marginTop: 16 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>Pièces, sections et hypothèses</div>
+          <PanneauTechnique data={metre} params={params3D} zoneInfo={zone || { sk: 0.45, dS: 0 }} sectionMode="conseillee" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function DeviaMain() {
   const { user } = useAuth();
   const { license } = useLicense();
 
-const [activeTab, setActiveTab] = useState("devis");
+const [activeTab, setActiveTab] = useState("atelier"); // nouveau DEVIA : l Atelier avec VIA d abord
+// Ancien mode devis automatique : onglet cache, reactivable dans Parametres.
+const [ancienDevis, setAncienDevis] = useState(() => { try { return localStorage.getItem("devia_ancien_devis") === "1"; } catch (e) { return false; } });
 const [prompt, setPrompt] = useState("");
 const [formType, setFormType] = useState("");
 const [formCouverture, setFormCouverture] = useState("");
@@ -11983,6 +12315,7 @@ return (
       .devia-tableau { overflow-x: auto${IMPORTANT_CSS}; }
       .devia-tableau table { min-width: 640px; }
       .devia-grille-4 { grid-template-columns: repeat(2, 1fr)${IMPORTANT_CSS}; }
+      .devia-atelier { grid-template-columns: 1fr${IMPORTANT_CSS}; }
     }
   `}</style>
 
@@ -12012,7 +12345,7 @@ return (
         }}
       />
       <span style={{ fontWeight: 700, fontSize: 15, letterSpacing: "-0.01em" }}>DEVIA</span>
-      <span className="devia-entete-sous-titre" style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, fontWeight: 500, marginLeft: 4, paddingLeft: 12, borderLeft: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") }}>Devis charpente IA</span>
+      <span className="devia-entete-sous-titre" style={{ color: cl("#8391a7", "#58687d"), fontSize: 11, fontWeight: 500, marginLeft: 4, paddingLeft: 12, borderLeft: cl("1px solid rgba(255,255,255,0.08)", "1px solid rgba(0,0,0,0.10)") }}>Assistant charpente</span>
     </div>
     <div className="devia-entete-droite" style={{ display: "flex", alignItems: "center", gap: 14 }}>
     <nav className="devia-nav" style={{
@@ -12023,7 +12356,7 @@ return (
       borderRadius: 6,
       padding: 4
     }}>
-      {[{ id: "devis", label: "Devis" }, { id: "projets", label: "Projets" }, { id: "catalogue", label: "Catalogue" }, { id: "parametres", label: "Paramètres" }, { id: "compte", label: "Compte" }].map(tab => (
+      {[{ id: "atelier", label: "Atelier" }, ...((ancienDevis || activeTab === "devis") ? [{ id: "devis", label: "Devis" }] : []), { id: "projets", label: "Projets" }, { id: "catalogue", label: "Catalogue" }, { id: "parametres", label: "Paramètres" }, { id: "compte", label: "Compte" }].map(tab => (
         <button key={tab.id} onClick={() => setActiveTab(tab.id)}
           style={{
             background: activeTab === tab.id ? t.navTabActive : "transparent",
@@ -12050,6 +12383,9 @@ return (
 
   <main className="devia-page devia-bg-noise" style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px" }}>
 
+    {activeTab === "atelier" && (
+      <AtelierVIA t={t} themeMode={themeMode} cardStyle={cardStyle} btnPrimary={btnPrimary} btnSecondary={btnSecondary} userId={user ? user.id : ""} />
+    )}
     {activeTab === "devis" && (
       <div>
         {showQuestions ? (
@@ -14909,6 +15245,18 @@ return (
                 </div>
               </button>
             ))}
+          </div>
+        </div>
+        {/* Nouveau DEVIA : l ancien mode devis automatique reste disponible ici. */}
+        <div style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", gap: 16, justifyContent: "space-between", flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ color: t.textPrimary, fontSize: 14, fontWeight: 600 }}>Ancien mode devis automatique</div>
+              <div style={{ color: t.textMuted, fontSize: 12, marginTop: 2 }}>Affiche l'onglet Devis : DEVIA génère un devis complet à partir du formulaire. L'Atelier avec VIA reste l'écran principal.</div>
+            </div>
+            <button type="button" role="switch" aria-checked={ancienDevis}
+              onClick={() => { const v = (ancienDevis === false); setAncienDevis(v); try { localStorage.setItem("devia_ancien_devis", v ? "1" : "0"); } catch (e) { /* stockage indisponible */ } }}
+              style={{ ...btnSecondary, padding: "8px 14px", fontSize: 13, minWidth: 110 }}>{ancienDevis ? "Activé" : "Désactivé"}</button>
           </div>
         </div>
         <div style={{ marginBottom: 24 }}>
