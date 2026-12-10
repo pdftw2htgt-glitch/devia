@@ -9087,11 +9087,11 @@ const VIA_EXEMPLES = [
 ];
 const VIA_SYSTEME =
   "Tu es VIA, l'assistant charpente du logiciel DEVIA. Tu travailles avec un charpentier professionnel : c'est lui qui décide, toi tu l'aides. " +
-  "Tu le tutoies et tu parles comme un collègue d'atelier, en phrases courtes (6 phrases au plus).\n" +
+  "Tu le tutoies et tu vas droit au but : 1 à 3 phrases courtes. Pas de formule de politesse, ne répète pas sa demande, pas de conclusion du type « dis-moi si », pas d'emoji.\n" +
   "REGLES :\n" +
   "1. Tu ne calcules jamais toi-même une section, une charge, une longueur ou un volume. Les seuls chiffres que tu peux donner sont ceux du bloc ETAT DU PROJET, calculés par le moteur de DEVIA (Eurocode 5, NF EN 1991-1-3 pour la neige, NF EN 1991-1-4 pour le vent). Si un chiffre n'y est pas, dis que DEVIA ne l'a pas calculé.\n" +
   "2. Quand tu cites une section ou une charge, donne la source en quelques mots (Eurocode 5, zone de neige...) et rappelle qu'une section est à valider.\n" +
-  "3. Pour créer ou modifier la structure, remplis le champ projet avec seulement les valeurs qui changent. Le moteur recalcule ensuite : ne donne aucun chiffre sur la nouvelle version dans la même réponse, dis simplement ce que tu as changé.\n" +
+  "3. Pour créer ou modifier la structure, remplis le champ projet avec seulement les valeurs qui changent. Le moteur recalcule ensuite : ne donne aucun chiffre sur la nouvelle version dans la même réponse, dis en une phrase ce que tu as changé.\n" +
   "4. S'il manque une information indispensable (type d'ouvrage, longueur, largeur, commune), demande-la et propose 2 ou 3 réponses courtes dans propositions.\n" +
   "5. Une pièce listée dans pieces_sans_section_ec5 n'a pas de section calculée : dis-le franchement, sans en inventer une.\n" +
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
@@ -9179,24 +9179,30 @@ function extraireJSONVIA(texte) {
   return null;
 }
 
-function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId }) {
-  const cle = "devia_atelier_" + (userId || "local");
+// Accueil de l Atelier : la question de VIA, un champ libre, les projets recents.
+const VIA_QUESTION = "Sur quel projet avançons-nous aujourd'hui ?";
+
+function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId, projets, onEnregistre, aOuvrir, onOuvert, onAncienDevis, onVoirProjets }) {
+  const cle = "devia_atelier2_" + (userId || "local");
   const relire = () => {
     try { const s = localStorage.getItem(cle); return s ? JSON.parse(s) : null; } catch (e) { return null; }
   };
-  const ACCUEIL = { role: "via", texte: "Salut, je suis VIA. Décris-moi ton ouvrage (type, dimensions, commune) : je prépare la structure, DEVIA calcule les sections et les charges du terrain, et je t'explique chaque choix. Tu gardes la main sur tout.", propositions: VIA_EXEMPLES };
-  const [messages, setMessages] = useState(() => { const s = relire(); return (s && Array.isArray(s.messages) && s.messages.length > 0) ? s.messages : [ACCUEIL]; });
+  const [messages, setMessages] = useState(() => { const s = relire(); return (s && Array.isArray(s.messages)) ? s.messages : []; });
   const [projet, setProjet] = useState(() => { const s = relire(); return (s && s.projet) ? s.projet : {}; });
   const [lieu, setLieu] = useState(() => { const s = relire(); return (s && s.lieu) ? s.lieu : null; });
+  const [projetId, setProjetId] = useState(() => { const s = relire(); return (s && s.projetId) ? s.projetId : null; });
+  const [origine, setOrigine] = useState(null); // ancien projet devis ouvert dans l Atelier
   const [saisie, setSaisie] = useState("");
   const [enCours, setEnCours] = useState(false);
   const [metre, setMetre] = useState(null);
   const [metreBrut, setMetreBrut] = useState(null);
   const finRef = useRef(null);
+  const modifie = useRef(false);       // rien n est enregistre tant que le charpentier n a rien demande
+  const insertion = useRef(false);
 
   useEffect(() => {
-    try { localStorage.setItem(cle, JSON.stringify({ messages: messages.slice(-40), projet, lieu })); } catch (e) { /* stockage indisponible */ }
-  }, [messages, projet, lieu]);
+    try { localStorage.setItem(cle, JSON.stringify({ messages: messages.slice(-40), projet, lieu, projetId })); } catch (e) { /* stockage indisponible */ }
+  }, [messages, projet, lieu, projetId]);
   useEffect(() => { if (finRef.current) finRef.current.scrollTop = finRef.current.scrollHeight; }, [messages, enCours]);
 
   const zone = lieu ? getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "") : null;
@@ -9209,12 +9215,51 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId 
   } : null;
   let secs = null;
   try { secs = (metre && params3D) ? calculerSectionsCharpente(metre, params3D, params3D.sk) : null; } catch (e) { secs = null; }
+  const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const titre = pret
+    ? (VIA_TYPES[projet.type_projet] || projet.type_projet) + (projet.type_projet === "carport" && projet.carport_pans ? " " + projet.carport_pans + " pan" + (projet.carport_pans === "1" ? "" : "s") : "") + " · " + fmt(projet.longueur, 2) + " × " + fmt(projet.largeur || 0, 2) + " m"
+    : "";
+
+  // ENREGISTREMENT dans Projets (table projects), apres une pause de 1,5 s sans changement.
+  // Un ancien projet devis ouvert ici n est jamais ecrase : sa premiere modification cree
+  // un nouveau projet Atelier.
+  useEffect(() => {
+    if (pret === false || modifie.current === false || (userId || "") === "") return;
+    const minuterie = setTimeout(async () => {
+      const nom = titre + (lieu ? " · " + lieu.commune.replace(/\s\d{5}$/, "") : "");
+      const ligne = {
+        nom: nom, commune: lieu ? lieu.commune : "",
+        longueur: projet.longueur || null, largeur: projet.largeur || null, hauteur: projet.hauteur || null, pente: projet.pente || null,
+        type_charpente: projet.type_projet || null,
+        devis_data: { atelier: { projet, lieu, messages: messages.slice(-40) }, projet: { ...projet, commune: lieu ? lieu.commune : "", description: nom } },
+      };
+      try {
+        if (projetId) {
+          const { error } = await supabase.from("projects").update(ligne).eq("id", projetId);
+          if (error) throw error;
+          if (onEnregistre) onEnregistre({ id: projetId, nom: nom, commune: ligne.commune, dims: (projet.longueur || "?") + "x" + (projet.largeur || "?") + "m", devis_data: ligne.devis_data }, true);
+        } else if (insertion.current === false) {
+          insertion.current = true;
+          const { data, error } = await supabase.from("projects").insert({ ...ligne, user_id: userId, total_ttc: 0, total_ht: 0 }).select().single();
+          insertion.current = false;
+          if (error) throw error;
+          setProjetId(data.id);
+          if (onEnregistre) onEnregistre({
+            id: data.id, nom: data.nom, commune: data.commune || "", date: data.created_at ? data.created_at.split("T")[0] : "",
+            ttc: 0, dims: (data.longueur || "?") + "x" + (data.largeur || "?") + "m", devis_data: data.devis_data,
+            zone_data: null, groupe_id: null, tokens_in: 0, tokens_out: 0, created_at: data.created_at,
+          }, false);
+        }
+      } catch (e) { insertion.current = false; console.warn("[DEVIA] Atelier : enregistrement du projet impossible", e); }
+    }, 1500);
+    return () => clearTimeout(minuterie);
+  }, [projet, lieu, messages, pret, projetId]);
 
   // Ce que VIA voit : uniquement des chiffres sortis du moteur.
   const etatProjet = () => {
     const pieces = (metre && metre.groupes) ? metre.groupes.map((g) => {
-      const s = secs ? secs[g.nom] : null;
-      const c = (s && s.conseillee) ? s.conseillee : null;
+      const sc = secs ? secs[g.nom] : null;
+      const c = (sc && sc.conseillee) ? sc.conseillee : null;
       return {
         nom: g.nom, nombre: g.nombre, section_dessinee_mm: g.section[1] + " x " + g.section[0],
         longueur_max_m: Math.round(g.longueurUnitMax * 100) / 100,
@@ -9242,6 +9287,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId 
   const envoyer = async (texteBrut) => {
     const texte = String(texteBrut || "").trim();
     if (texte === "" || enCours) return;
+    modifie.current = true;
     const historique = messages.filter((m) => m.role === "moi" || (m.role === "via" && m.erreur === undefined)).slice(-12);
     setMessages((prev) => [...prev, { role: "moi", texte }]);
     setSaisie("");
@@ -9290,8 +9336,30 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId 
     setEnCours(false);
   };
 
-  const recommencer = () => {
-    setMessages([ACCUEIL]); setProjet({}); setLieu(null); setMetre(null); setMetreBrut(null); setSaisie("");
+  const ouvrirProjet = (p) => {
+    const at = p && p.devis_data ? p.devis_data.atelier : null;
+    modifie.current = false;
+    setMetre(null); setMetreBrut(null); setSaisie("");
+    if (at) {
+      setMessages(Array.isArray(at.messages) ? at.messages : []);
+      setProjet(at.projet || {}); setLieu(at.lieu || null); setProjetId(p.id); setOrigine(null);
+      return;
+    }
+    const d = (p && p.devis_data) || {};
+    const pp = d.projet || {};
+    setProjet(nettoyerProjetVIA({
+      type_projet: pp.type_projet, longueur: pp.longueur, largeur: pp.largeur, hauteur: pp.hauteur, pente: pp.pente,
+      couverture: pp.couverture, essence: d._essence, carport_pans: d._carportPans, carport_faitage: d._carportFaitage, debord: d._debord,
+    }));
+    setMessages([]); setProjetId(null); setOrigine(p); setLieu(null);
+    const c = (p && p.commune) || pp.commune;
+    if (c) localiserCommune(c).then((l) => { if (l) setLieu(l); });
+  };
+  useEffect(() => { if (aOuvrir) { ouvrirProjet(aOuvrir); if (onOuvert) onOuvert(); } }, [aOuvrir]);
+
+  const accueil = () => {
+    modifie.current = false;
+    setMessages([]); setProjet({}); setLieu(null); setProjetId(null); setOrigine(null); setMetre(null); setMetreBrut(null); setSaisie("");
   };
 
   const exporterIFC = () => {
@@ -9306,10 +9374,58 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId 
     URL.revokeObjectURL(url);
   };
 
-  const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
-  const titre = pret
-    ? (VIA_TYPES[projet.type_projet] || projet.type_projet) + (projet.type_projet === "carport" && projet.carport_pans ? " " + projet.carport_pans + " pan" + (projet.carport_pans === "1" ? "" : "s") : "") + " · " + fmt(projet.longueur, 2) + " × " + fmt(projet.largeur || 0, 2) + " m"
-    : "Aucune structure pour l'instant";
+  const champ = (grand) => (
+    <form onSubmit={(e) => { e.preventDefault(); envoyer(saisie); }} style={{ display: "flex", gap: 8, alignItems: "flex-end", padding: grand ? 0 : 12, borderTop: grand ? "none" : "1px solid " + t.cardBorder }}>
+      <textarea value={saisie} rows={grand ? 3 : 2} onChange={(e) => setSaisie(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && e.shiftKey === false) { e.preventDefault(); envoyer(saisie); } }}
+        placeholder={grand ? "Ex. : carport 2 pans 6 x 5 m à Rumilly, tuiles" : "Demande à VIA"}
+        aria-label="Message pour VIA" autoFocus={grand}
+        style={{ flex: 1, resize: "none", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 8, padding: grand ? "14px 16px" : "10px 12px", color: t.textPrimary, fontSize: grand ? 16 : 14, fontFamily: "inherit", lineHeight: 1.45, outline: "none" }} />
+      <button type="submit" style={{ ...btnPrimary, padding: grand ? "14px 20px" : "10px 14px", opacity: enCours ? 0.6 : 1 }}>Envoyer</button>
+    </form>
+  );
+
+  // ---------- ACCUEIL : la question, le champ libre, les projets recents ----------
+  if (messages.length === 0 && pret === false && origine === null) {
+    const recents = (projets || []).slice(0, 8);
+    return (
+      <div style={{ maxWidth: 760, margin: "40px auto 0" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+          <div style={{ width: 30, height: 30, borderRadius: 6, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#b45309"), display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>V</div>
+          <span style={{ fontSize: 14, fontWeight: 600, color: t.textSecondary }}>VIA</span>
+        </div>
+        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", color: t.textPrimary, margin: "0 0 20px" }}>{VIA_QUESTION}</h1>
+        {champ(true)}
+        {recents.length > 0 ? (
+          <div style={{ marginTop: 36 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
+              <div style={{ fontSize: 12, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Projets récents</div>
+              {(projets || []).length > recents.length ? (
+                <button type="button" onClick={onVoirProjets} style={{ background: "none", border: "none", color: cl("#fbbf24", "#b45309"), fontSize: 13, fontWeight: 600, cursor: "pointer", padding: 0 }}>Voir tous les projets</button>
+              ) : null}
+            </div>
+            <div style={{ ...cardStyle, padding: 0, marginBottom: 0, overflow: "hidden" }}>
+              {recents.map((p, i) => {
+                const estAtelier = p.devis_data && p.devis_data.atelier;
+                return (
+                  <button key={p.id} type="button" onClick={() => ouvrirProjet(p)}
+                    style={{ display: "flex", width: "100%", alignItems: "center", gap: 12, padding: "13px 16px", background: "transparent", border: "none", borderTop: i === 0 ? "none" : "1px solid " + t.cardBorder, cursor: "pointer", textAlign: "left", color: t.textPrimary, fontFamily: "inherit" }}>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.nom || "Projet sans nom"}</span>
+                      <span style={{ display: "block", fontSize: 12.5, color: t.textMuted, marginTop: 2 }}>{[p.commune, p.dims, (p.date || "").split("-").reverse().join("/")].filter((x) => x).join(" · ")}</span>
+                    </span>
+                    <span style={{ fontSize: 11.5, fontWeight: 600, color: t.textMuted, border: "1px solid " + t.cardBorder, borderRadius: 4, padding: "2px 8px" }}>{estAtelier ? "Atelier" : "Devis"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // ---------- ESPACE DE TRAVAIL : VIA a gauche, la structure a droite ----------
   const carte = { ...cardStyle, padding: 0, marginBottom: 0, display: "flex", flexDirection: "column", height: 640, overflow: "hidden" };
   const chiffre = (label, valeur, detail) => (
     <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 6, padding: "10px 12px", minWidth: 0 }}>
@@ -9326,13 +9442,11 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId 
         <section style={carte} aria-label="VIA, l'assistant charpente">
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid " + t.cardBorder }}>
             <div style={{ width: 30, height: 30, borderRadius: 6, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#b45309"), display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>V</div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, fontSize: 15, color: t.textPrimary }}>VIA</div>
-              <div style={{ fontSize: 12, color: t.textMuted }}>ton assistant charpente</div>
-            </div>
-            <button type="button" onClick={recommencer} style={{ ...btnSecondary, padding: "6px 12px", fontSize: 12.5 }}>Nouveau projet</button>
+            <div style={{ flex: 1, fontWeight: 600, fontSize: 15, color: t.textPrimary }}>VIA</div>
+            <button type="button" onClick={accueil} style={{ ...btnSecondary, padding: "6px 12px", fontSize: 12.5 }}>Nouveau projet</button>
           </div>
           <div ref={finRef} style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+            {messages.length === 0 ? <div style={{ fontSize: 14, color: t.textMuted }}>Que veux-tu changer ou vérifier ?</div> : null}
             {messages.map((m, i) => m.role === "moi" ? (
               <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "9px 12px", fontSize: 14, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
             ) : (
@@ -9349,22 +9463,18 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId 
             ))}
             {enCours ? <div style={{ fontSize: 13, color: t.textMuted }}>VIA réfléchit…</div> : null}
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); envoyer(saisie); }} style={{ display: "flex", gap: 8, alignItems: "flex-end", padding: 12, borderTop: "1px solid " + t.cardBorder }}>
-            <textarea value={saisie} rows={2} onChange={(e) => setSaisie(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && e.shiftKey === false) { e.preventDefault(); envoyer(saisie); } }}
-              placeholder="Demande à VIA : un ouvrage, une modification, une question"
-              aria-label="Message pour VIA"
-              style={{ flex: 1, resize: "none", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 6, padding: "10px 12px", color: t.textPrimary, fontSize: 14, fontFamily: "inherit", lineHeight: 1.45 }} />
-            <button type="submit" aria-label="Envoyer à VIA" style={{ ...btnPrimary, padding: "10px 14px", opacity: enCours ? 0.6 : 1 }}>Envoyer</button>
-          </form>
+          {champ(false)}
         </section>
 
         <section style={carte} aria-label="Structure du projet">
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid " + t.cardBorder }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 15, color: t.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre}</div>
+              <div style={{ fontWeight: 600, fontSize: 15, color: t.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre || (origine ? (origine.nom || "Projet") : "Structure")}</div>
               <div style={{ fontSize: 12, color: t.textMuted }}>{lieu ? lieu.commune + " · altitude " + lieu.altitude + " m" : "Commune à préciser"}</div>
             </div>
+            {origine && onAncienDevis ? (
+              <button type="button" onClick={() => onAncienDevis(origine)} style={{ ...btnSecondary, padding: "8px 12px", fontSize: 13 }}>Voir l'ancien devis</button>
+            ) : null}
             {metreBrut && metreBrut.length > 0 ? (
               <button type="button" onClick={exporterIFC} style={{ ...btnPrimary, padding: "8px 14px", fontSize: 13 }}>Ouvrir dans Cadwork (IFC)</button>
             ) : null}
@@ -9374,7 +9484,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId 
               <Viewer3D key={JSON.stringify(params3D)} params={params3D} onMetre={(agg, brut) => { setMetre(agg); setMetreBrut(brut); }} />
             ) : (
               <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: t.textMuted, fontSize: 14, lineHeight: 1.6 }}>
-                La structure s'affichera ici dès que VIA connaîtra le type d'ouvrage et ses dimensions.
+                Type d'ouvrage et dimensions à préciser.
               </div>
             )}
           </div>
@@ -9403,6 +9513,7 @@ function DeviaMain() {
 const [activeTab, setActiveTab] = useState("atelier"); // nouveau DEVIA : l Atelier avec VIA d abord
 // Ancien mode devis automatique : onglet cache, reactivable dans Parametres.
 const [ancienDevis, setAncienDevis] = useState(() => { try { return localStorage.getItem("devia_ancien_devis") === "1"; } catch (e) { return false; } });
+const [atelierAOuvrir, setAtelierAOuvrir] = useState(null); // projet de l Atelier ouvert depuis l onglet Projets
 const [prompt, setPrompt] = useState("");
 const [formType, setFormType] = useState("");
 const [formCouverture, setFormCouverture] = useState("");
@@ -11956,6 +12067,8 @@ const { parsed, data } = await callDeviaIA(systemPrompt, userContent);
 };
 
 const loadProjectDetails = (project) => {
+    // Projet de l Atelier : il se rouvre dans l Atelier, avec VIA.
+    if (project.devis_data && project.devis_data.atelier) { setAtelierAOuvrir(project); setActiveTab("atelier"); return; }
     if (!project.devis_data) {
       setError("Donnees du devis non disponibles pour ce projet.");
       return;
@@ -12384,7 +12497,11 @@ return (
   <main className="devia-page devia-bg-noise" style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px" }}>
 
     {activeTab === "atelier" && (
-      <AtelierVIA t={t} themeMode={themeMode} cardStyle={cardStyle} btnPrimary={btnPrimary} btnSecondary={btnSecondary} userId={user ? user.id : ""} />
+      <AtelierVIA t={t} themeMode={themeMode} cardStyle={cardStyle} btnPrimary={btnPrimary} btnSecondary={btnSecondary} userId={user ? user.id : ""}
+        projets={projects}
+        onEnregistre={(ligne, maj) => setProjects((prev) => maj ? prev.map((x) => x.id === ligne.id ? { ...x, ...ligne } : x) : [ligne, ...prev])}
+        aOuvrir={atelierAOuvrir} onOuvert={() => setAtelierAOuvrir(null)}
+        onAncienDevis={(p) => loadProjectDetails(p)} onVoirProjets={() => setActiveTab("projets")} />
     )}
     {activeTab === "devis" && (
       <div>
@@ -14712,9 +14829,9 @@ return (
                 <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
                   <div style={{ textAlign: "right" }}>
                     <div style={{ color: cl("#f59e0b", "#b45309"), fontWeight: 700, fontSize: 17, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.01em" }}>
-                      {p.ttc.toLocaleString("fr-FR")} <span style={{ fontSize: 12, fontWeight: 600 }}>EUR</span>
+                      {(p.devis_data && p.devis_data.atelier) ? "Atelier" : <>{p.ttc.toLocaleString("fr-FR")} <span style={{ fontSize: 12, fontWeight: 600 }}>EUR</span></>}
                     </div>
-                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>TTC</div>
+                    <div style={{ color: cl("#8391a7", "#58687d"), fontSize: 10, fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase" }}>{(p.devis_data && p.devis_data.atelier) ? "" : "TTC"}</div>
                   </div>
                   <div style={{ position: "relative", display: "inline-block" }} onClick={(e) => e.stopPropagation()}>
                     <button
