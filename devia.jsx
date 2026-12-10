@@ -2373,8 +2373,14 @@ function buildScene3D(scene, params, opts) {
     let uCtr = 0, yCtr = 0;
     cont.forEach((q) => { uCtr += q[0]; yCtr += q[1]; });
     uCtr = uCtr / cont.length; yCtr = yCtr / cont.length;
+    // Orientation reelle du lien (10/12) : sans elle l export IFC le sortait droit, le long de Z.
+    // Axes locaux : X = epaisseur, Y = hauteur de section, Z = axe long, dans le plan de la file.
+    const axeLongL = new THREE.Vector3(uu * Math.sin(az), uy, uu * Math.cos(az));
+    const axeSecL = new THREE.Vector3(nu * Math.sin(az), ny, nu * Math.cos(az));
+    const axeEpL = new THREE.Vector3().crossVectors(axeSecL, axeLongL);
+    const qLien = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(axeEpL, axeSecL, axeLongL));
     logPiece(ep, h, Lax, { pos: [xc + uCtr * Math.sin(az), yCtr, zc + uCtr * Math.cos(az)],
-      rot: null, quat: null }, nomForce);
+      rot: null, quat: [qLien.x, qLien.y, qLien.z, qLien.w] }, nomForce);
   };
 
   // ===== LIEN DE CONTREVENTEMENT EN LONG, AU POTEAU D ANGLE =====
@@ -5040,7 +5046,9 @@ setPiece("Echantignole");
         // Debit : longueur hors tout mesuree SUR l axe du lien, coupes comprises.
         const debit = run * Math.SQRT2 + 2 * lienSec;
         const cx = (xF + xF + sg * (run + d)) / 2, cy = (yT + yF - d) / 2;
-        logPiece(lienSec, lienSec, debit, { pos: [cx, cy, zf], rot: [0, 0, sg * Math.PI / 4], quat: null });
+        // Axe long sur X local (10/12) : la rotation de 45 degres autour de Z l incline dans
+        // le plan de la file. Avant, l axe long etait Z : l IFC sortait le lien a plat.
+        logPiece(debit, lienSec, lienSec, { pos: [cx, cy, zf], rot: [0, 0, sg * Math.PI / 4], quat: null });
       };
       if (LIEN > 0.25) {
         for (const zf of [-zPot, zPot]) {
@@ -8337,6 +8345,47 @@ function Viewer3D({ params, onMetre }) {
       scene.traverse((o) => { if (o.isMesh) { o.position.x -= dxS; o.position.z -= dzS; } });
     }
 
+    // ===== ATELIER, MODE STANDARD : LA PIECE DE L ETAPE EN AVANT (10/12) =====
+    // Le reste de la structure passe en fantome ; les pieces de l etape ressortent en ambre a
+    // leur place exacte (position et orientation du metre, les memes que l export IFC).
+    const pieceEtape = (typeof params.pieceEtape === "string") ? params.pieceEtape : "";
+    if (pieceEtape.length > 0 && vueMode === "assemble" && metreVue && metreVue.length > 0) {
+      const fantome = (mF) => { const cF = mF.clone(); cF.transparent = true; cF.opacity = 0.12; cF.depthWrite = false; return cF; };
+      scene.traverse((oF) => {
+        if (oF.isMesh === true && oF.material) {
+          oF.material = Array.isArray(oF.material) ? oF.material.map(fantome) : fantome(oF.material);
+          oF.castShadow = false;
+        }
+      });
+      const matEtape = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x6b3a00, roughness: 0.55, metalness: 0.0 });
+      const matBordEtape = new THREE.LineBasicMaterial({ color: 0x7c2d12 });
+      let nEtape = 0;
+      metreVue.forEach((p) => {
+        if ((p.nom === pieceEtape) === false || p.pos === null || p.pos === undefined || Array.isArray(p.dimsBrutes) === false) return;
+        // Piece a profil (coupes, delardement) : profil dans le plan Y-Z, extrude selon X,
+        // exactement comme l export IFC la decrit ; sinon une boite orientee.
+        const prE = p.profil;
+        const aProfil = (prE && Array.isArray(prE.pts) && prE.pts.length >= 3 && prE.len > 0.01) === true;
+        let geoE;
+        if (aProfil) {
+          geoE = new THREE.ExtrudeGeometry(new THREE.Shape(prE.pts.map((q) => new THREE.Vector2(q[0], q[1]))), { depth: prE.len, bevelEnabled: false });
+          geoE.translate(0, 0, -prE.len / 2);
+          geoE.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
+        } else {
+          geoE = new THREE.BoxGeometry(p.dimsBrutes[0], p.dimsBrutes[1], p.dimsBrutes[2]);
+        }
+        const mE = new THREE.Mesh(geoE, matEtape);
+        mE.position.set(p.pos[0], p.pos[1], p.pos[2]);
+        if (p.quat) mE.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+        else if (p.rot && aProfil === false) mE.rotation.set(p.rot[0] || 0, p.rot[1] || 0, p.rot[2] || 0);
+        mE.castShadow = true;
+        mE.add(new THREE.LineSegments(new THREE.EdgesGeometry(geoE), matBordEtape));
+        scene.add(mE);
+        nEtape += 1;
+      });
+      console.log("[DEVIA] Atelier : etape " + pieceEtape + ", " + nEtape + " piece(s) en avant");
+    }
+
     const H = params.hauteur || 3;
     const lg = params.largeur || 6;
     const pente = params.pente || 35;
@@ -8369,7 +8418,7 @@ function Viewer3D({ params, onMetre }) {
       scene.add(new THREE.LineSegments(gAr, new THREE.LineBasicMaterial({
         color: arSombre ? 0x4a3118 : 0x2e2114,
         transparent: true,
-        opacity: arSombre ? 0.45 : 0.6,
+        opacity: (typeof params.pieceEtape === "string" && params.pieceEtape.length > 0) ? 0.2 : (arSombre ? 0.45 : 0.6),
       })));
       console.log("[DEVIA] Aretes des bois : " + Math.round(ptsAretes.length / 6) + " segments en un seul objet");
     }
@@ -8742,7 +8791,7 @@ function Viewer3D({ params, onMetre }) {
       if (mountRef.current && renderer.domElement.parentNode === mountRef.current)
         mountRef.current.removeChild(renderer.domElement);
     };
-  }, [params.longueur, params.largeur, params.hauteur, params.pente, params.type_projet, params.couverture, params.mode3D, params.fond3D, params.vue3D, params.sectionMode, params.sk, params.dS, JSON.stringify(params.ouvrages || null)]);
+  }, [params.longueur, params.largeur, params.hauteur, params.pente, params.type_projet, params.couverture, params.mode3D, params.fond3D, params.vue3D, params.sectionMode, params.sk, params.dS, JSON.stringify(params.ouvrages || null), params.pieceEtape]);
 
   return <div ref={mountRef} style={{ width: "100%", height: "100%", borderRadius: 6 }} />;
 }
@@ -9096,6 +9145,8 @@ const VIA_SYSTEME =
   "5. Une pièce listée dans pieces_sans_section_ec5 n'a pas de section calculée : dis-le franchement, sans en inventer une.\n" +
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
   "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
+  "8. Si le charpentier joint un plan, une photo ou un PDF, relève le type d'ouvrage, les dimensions, la pente et la commune, remplis projet avec ce que tu as lu, et dis en une phrase ce qui reste à confirmer. Ne devine jamais une cote illisible.\n" +
+  "9. En mode standard, le charpentier avance pièce par pièce (etape_en_cours dans l'ETAT) et la reporte dans Cadwork : réponds sur cette pièce, sauf s'il demande autre chose.\n" +
   "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
   "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
   "COUVERTURES : tuile_terre, tuile_beton, ardoise, bac_acier, zinc, shingle, fibrociment. ESSENCES : sapin, epicea, douglas, chene, meleze.\n" +
@@ -9161,6 +9212,92 @@ function nettoyerProjetVIA(brut) {
   return p;
 }
 
+// ---------- MODES DE CREATION (10/12) ----------
+// Standard : la structure entiere est calculee, mais on la sort piece par piece, dans
+// l ordre ou on la monte, pour la reporter dans Cadwork. Avance : tout d un coup.
+// Manuel : le generateur d elements, une piece seule.
+const VIA_MODES = [
+  { id: "standard", label: "Standard", aide: "Pièce par pièce, à reporter dans Cadwork" },
+  { id: "avance", label: "Avancé", aide: "Toute la structure d'un coup" },
+  { id: "manuel", label: "Manuel", aide: "Une pièce seule, tu choisis la catégorie" },
+];
+// Ordre de montage : ce qui porte d abord, ce qui est porte ensuite.
+const VIA_ORDRE_ETAPES = [
+  "Poteau", "Poteau MOB", "Muraillere", "Sabliere", "Lisse", "Lisse MOB", "Montant", "Montant MOB",
+  "Potelet MOB", "Linteau MOB", "Traverse allege MOB", "Entretoise MOB",
+  "Poutre porteuse", "Porteuse", "Sommier balcon", "Console balcon",
+  "Entrait", "Ferme", "Arbaletrier", "Poincon", "Contrefiche", "Lien", "Lien de faitage",
+  "Panne", "Panne faitiere", "Aretier", "Noue", "Empannon", "Empannon de croupe", "Chevron",
+  "Solive", "Solive balcon", "Lambourde", "Lame de terrasse", "Panneau plancher", "Panneau OSB",
+  "Lisse de rive", "Poutre de rive", "Planche de rive", "Bandeau",
+  "Montant garde-corps", "Lisse basse", "Lisse haute", "Main courante", "Barreaudage", "Garde-corps",
+  "Echantignole", "Liteau",
+];
+const VIA_NOMS_PIECES = {
+  Sabliere: "Sablière", Muraillere: "Muraillère", Arbaletrier: "Arbalétrier", Poincon: "Poinçon",
+  "Panne faitiere": "Panne faîtière", Aretier: "Arêtier", "Lien de faitage": "Lien de faîtage",
+  "Traverse allege MOB": "Traverse d'allège MOB",
+};
+const nomPieceVIA = (n) => VIA_NOMS_PIECES[n] || n;
+// Pieces porteuses : sans section EC5, on le dit franchement.
+const VIA_PORTEUSES = ["Chevron", "Panne", "Panne faitiere", "Sabliere", "Arbaletrier", "Entrait", "Poteau", "Poincon", "Contrefiche", "Aretier", "Empannon", "Empannon de croupe", "Solive", "Solive balcon", "Porteuse", "Poutre porteuse", "Muraillere"];
+
+// Metre brut du moteur -> etapes (une par nom de piece), dans l ordre de montage.
+function etapesDepuisMetre(brut) {
+  const parNom = {};
+  (brut || []).forEach((p) => {
+    if (p.matiere && (p.matiere === "bois") === false) return; // beton, acier, couverture : hors etapes
+    const nom = p.nom || "Divers";
+    if (parNom[nom] === undefined) parNom[nom] = { nom: nom, pieces: [], nombre: 0, volume: 0, longueurs: {}, sections: {} };
+    const e = parNom[nom];
+    e.pieces.push(p);
+    e.nombre += 1;
+    e.volume += p.volume || 0;
+    const cL = Math.round((p.longueur || 0) * 100);
+    e.longueurs[cL] = (e.longueurs[cL] || 0) + 1;
+    const s = (p.section || [0, 0]).slice().sort((a, b) => a - b);
+    const cS = s[0] + " x " + s[1];
+    e.sections[cS] = (e.sections[cS] || 0) + 1;
+  });
+  const rang = (n) => { const i = VIA_ORDRE_ETAPES.indexOf(n); return i >= 0 ? i : (n === "Divers" ? 999 : 500); };
+  return Object.keys(parNom).sort((a, b) => rang(a) - rang(b)).map((n) => {
+    const e = parNom[n];
+    return {
+      ...e,
+      longueurs: Object.keys(e.longueurs).map((c) => ({ l: Number(c) / 100, n: e.longueurs[c] })).sort((a, b) => b.l - a.l),
+      sections: Object.keys(e.sections).map((c) => ({ s: c, n: e.sections[c] })).sort((a, b) => b.n - a.n),
+    };
+  });
+}
+
+// Presse-papiers, avec repli pour les navigateurs qui le refusent.
+async function copierTexteVIA(txt) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(txt); return true; }
+  } catch (e) { /* repli ci-dessous */ }
+  try {
+    const z = document.createElement("textarea");
+    z.value = txt; z.setAttribute("readonly", ""); z.style.position = "fixed"; z.style.opacity = "0";
+    document.body.appendChild(z); z.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(z);
+    return ok;
+  } catch (e) { return false; }
+}
+const slugVIA = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+// Les pieces gardent leurs coordonnees : importees une a une dans Cadwork, elles arrivent a leur place.
+function telechargerIFCVIA(metre, params, nomFichier) {
+  const ifc = genererIFC(metre, params);
+  const blob = new Blob([ifc], { type: "application/x-step" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = nomFichier;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+const VIA_TYPES_FICHIERS = "application/pdf,image/png,image/jpeg,image/webp,image/gif";
+const fichierLisibleVIA = (f) => f && (f.type === "application/pdf" || String(f.type || "").indexOf("image/") === 0);
+
 // Premier objet JSON complet d une reponse (accolades equilibrees, chaines respectees).
 function extraireJSONVIA(texte) {
   const s = String(texte || "").replace(/\x60\x60\x60json|\x60\x60\x60/g, "");
@@ -9179,10 +9316,345 @@ function extraireJSONVIA(texte) {
   return null;
 }
 
+// ============================================================
+// GENERATEUR D ELEMENTS (mode manuel, 10/12) : une piece seule, dimensionnee par le
+// moteur Eurocode 5 de DEVIA avec les charges de la commune. Rien de nouveau dans le
+// calcul : memes fonctions que le devis (ec5DescenteCharge, dimensionnerPiece,
+// ec5ChargePoteau, dimensionnerPoteau) et meme plancher metier.
+// ============================================================
+const GEN_CATEGORIES = [
+  { id: "Poteau", label: "Poteau", modele: "poteau", longueur: 2.8, inclinaison: 90 },
+  { id: "Sabliere", label: "Sablière", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 1.0, libelleEntraxe: "Largeur chargée" },
+  { id: "Entrait", label: "Entrait", modele: "flexion", longueur: 6, inclinaison: 0, entraxe: 4, libelleEntraxe: "Entraxe des fermes" },
+  { id: "Arbaletrier", label: "Arbalétrier", modele: "flexion", longueur: 4, inclinaison: 35, entraxe: 4, libelleEntraxe: "Entraxe des fermes", suitPente: true },
+  { id: "Contrefiche", label: "Contrefiche", modele: "effort", longueur: 1.5, inclinaison: 45 },
+  { id: "Lien", label: "Lien", modele: "effort", longueur: 1.0, inclinaison: 45 },
+  { id: "Panne", label: "Panne", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 1.5, libelleEntraxe: "Largeur chargée" },
+  { id: "Panne faitiere", label: "Panne faîtière", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 1.5, libelleEntraxe: "Largeur chargée" },
+  { id: "Chevron", label: "Chevron", modele: "flexion", longueur: 4, portee: 1.8, inclinaison: 35, entraxe: 0.6, libelleEntraxe: "Entraxe", suitPente: true },
+  { id: "Solive", label: "Solive de plancher", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 0.5, libelleEntraxe: "Entraxe", plancher: true },
+  { id: "Poutre porteuse", label: "Poutre porteuse de plancher", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 2.5, libelleEntraxe: "Largeur chargée", plancher: true },
+];
+const GEN_COUVERTURES = { tuile_terre: "Tuile terre cuite", tuile_beton: "Tuile béton", ardoise: "Ardoise", bac_acier: "Bac acier", zinc: "Zinc", shingle: "Shingle", fibrociment: "Fibrociment" };
+const GEN_ESSENCES = { sapin: "Sapin", epicea: "Épicéa", douglas: "Douglas", chene: "Chêne", meleze: "Mélèze" };
+const nombreGEN = (s) => { const v = parseFloat(String(s === undefined || s === null ? "" : s).replace(",", ".")); return Number.isFinite(v) ? v : NaN; };
+
+// Le calcul d une piece seule. Retourne { sec, mini, releve, hyp, manque } (sec = conseillee).
+function calculerElementGEN(cat, v, zone) {
+  const sk = zone ? zone.sk : 0.45;
+  const dS = zone ? zone.dS : 0;
+  const ch = ec5DescenteCharge(v.couverture, sk, v.pente, dS);
+  const plancher = (cat.plancher === true);
+  const res = { sec: null, mini: null, releve: false, hyp: {}, manque: "" };
+  if ((v.longueur > 0) === false) { res.manque = "Indique la longueur de la pièce."; return res; }
+  const plancherMetier = (s) => {
+    const pm = PLANCHER_METIER[cat.id];
+    if (s === null || pm === undefined) return s;
+    const r = { ...s };
+    if (r.b < pm[0]) { r.b = pm[0]; res.releve = true; }
+    if (r.h < pm[1]) { r.h = pm[1]; res.releve = true; }
+    return r;
+  };
+  const compression = (N, L) => {
+    let d = null;
+    for (const cl of ["C18", "C24", "C30"]) { d = dimensionnerPoteau(N, L, cl); if (d) break; }
+    return d;
+  };
+  // Section relevee au plancher metier : son taux est recalcule, celui de la petite ne vaut plus.
+  const releverCarre = (N, L) => {
+    const s0 = plancherMetier(res.mini);
+    if (res.releve && s0.b === s0.h) {
+      const v2 = ec5VerifCompressionCarre(N, L, s0.b);
+      if (v2) { res.hyp.lambda = v2.lambda; res.hyp.kc = v2.kc; return { b: v2.cote, h: v2.cote, classe: v2.classe, tauxMax: v2.taux }; }
+    }
+    return s0;
+  };
+  if (cat.modele === "flexion") {
+    if ((v.portee > 0) === false || (v.entraxe > 0) === false) { res.manque = "Indique la portée et " + cat.libelleEntraxe.toLowerCase() + "."; return res; }
+    const charge = {
+      portee: v.portee, entraxe: v.entraxe,
+      G: plancher ? (EC5_PLANCHER_REV + EC5_POIDS_CHARPENTE) : ch.G,
+      Q: plancher ? EC5_PLANCHER_Q : ch.Q,
+      S: plancher ? 0 : ch.S,
+      classeService: 2, typeBatiment: plancher ? "plancher" : "courant",
+      dureeVariable: plancher ? "moyen" : "court", altitude: v.altitude || 0, console: false,
+    };
+    const reg = (dS > 0) ? (SECTIONS_REGIONALES_MONTAGNE[cat.id] || null) : null;
+    const dim = dimensionnerPiece(cat.id, charge, reg);
+    res.hyp = { G: charge.G, Q: charge.Q, S: charge.S, portee: v.portee, entraxe: v.entraxe, plancher };
+    if (dim === null) { res.manque = "Aucune section du catalogue ne passe sur cette portée : réduis la portée ou " + cat.libelleEntraxe.toLowerCase() + "."; return res; }
+    res.mini = dim.mini;
+    res.sec = plancherMetier(dim.conseillee);
+    if (res.releve) res.sec.tauxMax = ec5VerifierFlexion({ ...charge, b: res.sec.b, h: res.sec.h, classe: res.sec.classe }).tauxMax;
+    return res;
+  }
+  if (cat.modele === "poteau") {
+    if ((v.surface > 0) === false) { res.manque = "Indique la surface de toiture reprise par le poteau."; return res; }
+    const N = ec5ChargePoteau(v.surface, 1, ch.G, ch.S, 1);
+    const d = compression(N, v.longueur);
+    res.hyp = { G: ch.G, S: ch.S, N: N, surface: v.surface };
+    if (d === null) { res.manque = "Aucune section carrée du catalogue ne passe (jusqu'à 250 x 250)."; return res; }
+    res.hyp.lambda = d.lambda; res.hyp.kc = d.kc;
+    res.mini = { b: d.cote, h: d.cote, classe: d.classe, tauxMax: d.taux };
+    res.sec = releverCarre(N, v.longueur);
+    return res;
+  }
+  // effort : lien, contrefiche. Compression + flambement (k = 1, longueur reelle), comme la
+  // contrefiche du moteur. L effort vient du charpentier : DEVIA n a pas encore de modele
+  // de contreventement pour le trouver seul.
+  if ((v.effort > 0) === false) {
+    res.manque = "Section non calculée : indique l'effort de compression dans la pièce (kN). DEVIA n'a pas encore de modèle de contreventement pour le trouver seul.";
+    return res;
+  }
+  const N = v.effort * 1000;
+  const d = compression(N, v.longueur);
+  res.hyp = { N: N, lambda: d ? d.lambda : null, kc: d ? d.kc : null };
+  if (d === null) { res.manque = "Aucune section carrée du catalogue ne passe (jusqu'à 250 x 250)."; return res; }
+  res.mini = { b: d.cote, h: d.cote, classe: d.classe, tauxMax: d.taux };
+  res.sec = releverCarre(N, v.longueur);
+  return res;
+}
+
+function GenerateurElements({ t, cardStyle, btnPrimary, btnSecondary, lieuProjet, projetVIA, entete }) {
+  const [catId, setCatId] = useState("Poteau");
+  const [menu, setMenu] = useState(false);
+  const cat = GEN_CATEGORIES.find((c) => c.id === catId) || GEN_CATEGORIES[0];
+  const valeursDepart = (c) => ({
+    longueur: String(c.longueur), portee: String(c.portee || c.longueur), inclinaison: String(c.inclinaison),
+    entraxe: String(c.entraxe || ""), surface: "12", effort: "",
+  });
+  const [champs, setChamps] = useState(() => valeursDepart(GEN_CATEGORIES[0]));
+  const [essence, setEssence] = useState((projetVIA && projetVIA.essence) || "sapin");
+  const [couverture, setCouverture] = useState((projetVIA && projetVIA.couverture) || "tuile_terre");
+  const [pente, setPente] = useState(String((projetVIA && projetVIA.pente) || 35));
+  const [lieu, setLieu] = useState(lieuProjet || null);
+  const [commune, setCommune] = useState(lieuProjet ? lieuProjet.commune : "");
+  const [cherche, setCherche] = useState(false);
+  const [copie, setCopie] = useState(false);
+  const menuRef = useRef(null);
+
+  const choisir = (c) => {
+    setCatId(c.id);
+    const d = valeursDepart(c);
+    if (c.suitPente) d.inclinaison = String(nombreGEN(pente) || c.inclinaison);
+    setChamps(d);
+    setMenu(false);
+  };
+  useEffect(() => {
+    if (menu && menuRef.current) { const b = menuRef.current.querySelector("button"); if (b) b.focus(); }
+  }, [menu]);
+
+  const localiser = async () => {
+    if (commune.trim() === "" || cherche) return;
+    setCherche(true);
+    const l = await localiserCommune(commune);
+    setCherche(false);
+    if (l) { setLieu(l); setCommune(l.commune); }
+  };
+  const zone = lieu ? getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "") : null;
+  const v = {
+    longueur: nombreGEN(champs.longueur), portee: nombreGEN(champs.portee), inclinaison: cat.modele === "poteau" ? 90 : nombreGEN(champs.inclinaison),
+    entraxe: nombreGEN(champs.entraxe), surface: nombreGEN(champs.surface), effort: nombreGEN(champs.effort),
+    couverture: couverture, pente: nombreGEN(pente) || 35, altitude: lieu ? lieu.altitude : 0,
+  };
+  let r = null;
+  try { r = calculerElementGEN(cat, v, zone); } catch (e) { r = { sec: null, manque: "Calcul impossible avec ces valeurs." }; }
+  const inclin = Number.isFinite(v.inclinaison) ? Math.max(0, Math.min(90, v.inclinaison)) : 0;
+  const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const rad = inclin * Math.PI / 180;
+  const L = v.longueur > 0 ? v.longueur : 0;
+
+  // Une piece seule, posee a l origine, avec son inclinaison : prete pour l IFC.
+  const pieceIFC = () => {
+    if (r === null || r.sec === null || (L > 0) === false) return null;
+    const b = r.sec.b / 1000, h = r.sec.h / 1000;
+    return [{
+      matiere: "bois", nom: cat.id, section: [Math.max(b, h) * 1000, Math.min(b, h) * 1000], longueur: L, volume: L * b * h,
+      dimsBrutes: [L, h, b], pos: [(L / 2) * Math.cos(rad), (L / 2) * Math.sin(rad), 0], rot: [0, 0, rad], quat: null,
+    }];
+  };
+  const texteCotes = () => {
+    const l = [cat.label + " · DEVIA"];
+    if (r && r.sec) l.push("Section : " + r.sec.b + " x " + r.sec.h + " mm (largeur x hauteur), " + r.sec.classe + ", Eurocode 5, à valider");
+    l.push("Longueur : " + fmt(L, 2) + " m");
+    if ((cat.modele === "poteau") === false) l.push("Inclinaison : " + fmt(inclin, 1) + "°");
+    if (inclin > 0 && inclin < 90) l.push("Projection horizontale : " + fmt(L * Math.cos(rad), 3) + " m · hauteur : " + fmt(L * Math.sin(rad), 3) + " m");
+    l.push("Essence : " + (GEN_ESSENCES[essence] || essence));
+    if (lieu) l.push("Charges : " + lieu.commune + (zone ? ", neige zone " + zone.neige + ", sk " + fmt(zone.skAltitude, 2) + " kN/m²" : ""));
+    return l.join("\n");
+  };
+  const copier = async () => {
+    const ok = await copierTexteVIA(texteCotes());
+    if (ok) { setCopie(true); setTimeout(() => setCopie(false), 2000); }
+  };
+  const exporter = () => {
+    const m = pieceIFC();
+    if (m === null) return;
+    telechargerIFCVIA(m, { essence: essence, type_projet: "element" }, "devia_" + slugVIA(cat.label) + ".ifc");
+  };
+
+  const lbl = { display: "block", fontSize: 12, color: t.textMuted, marginBottom: 4 };
+  const inp = { width: "100%", boxSizing: "border-box", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 6, padding: "9px 10px", color: t.textPrimary, fontSize: 14, fontFamily: "inherit" };
+  const champ = (cle, libelle, unite, aide) => (
+    <label style={{ display: "block", minWidth: 0 }}>
+      <span style={lbl}>{libelle}{unite ? " (" + unite + ")" : ""}</span>
+      <input type="text" inputMode="decimal" value={champs[cle]} onChange={(e) => { const x = e.target.value; setChamps((p) => ({ ...p, [cle]: x })); }} style={inp} />
+      {aide ? <span style={{ display: "block", fontSize: 11.5, color: t.textMuted, marginTop: 4, lineHeight: 1.4 }}>{aide}</span> : null}
+    </label>
+  );
+  const titreBloc = (txt) => <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "4px 0 10px" }}>{txt}</div>;
+
+  // Epure : la piece vue de cote, a l echelle de la carte.
+  const epure = (() => {
+    const W = 320, H = 180, m = 34;
+    const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
+    const Lpx = Math.min(c > 0.001 ? (W - 2 * m) / c : 1e6, s > 0.001 ? (H - 2 * m) / s : 1e6);
+    const dx = Lpx * Math.cos(rad), dy = Lpx * Math.sin(rad);
+    const x0 = (W - dx) / 2, y0 = (H + dy) / 2, x1 = x0 + dx, y1 = y0 - dy;
+    const ep = r && r.sec ? Math.max(8, Math.min(22, r.sec.h / 12)) : 10;
+    const ambre = cl("#fbbf24", "#d97706");
+    const nx = -Math.sin(rad), ny = -Math.cos(rad); // normale vers le haut de la piece
+    const xm = (x0 + x1) / 2 + nx * (ep / 2 + 14), ym = (y0 + y1) / 2 + ny * (ep / 2 + 14);
+    const ra = 34;
+    return (
+      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Épure : " + cat.label + ", longueur " + fmt(L, 2) + " m, inclinaison " + fmt(inclin, 0) + " degrés"} style={{ width: "100%", height: "auto", display: "block" }}>
+        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("rgba(251, 191, 36, 0.35)", "#fde68a")} strokeWidth={ep} />
+        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={ambre} strokeWidth={1.5} />
+        {inclin > 0.5 && inclin < 89.5 ? (
+          <g>
+            <line x1={x0} y1={y0} x2={x0 + ra + 26} y2={y0} stroke={t.textMuted} strokeWidth={1} strokeDasharray="4 3" />
+            <path d={"M " + (x0 + ra) + " " + y0 + " A " + ra + " " + ra + " 0 0 0 " + (x0 + ra * Math.cos(rad)) + " " + (y0 - ra * Math.sin(rad))} fill="none" stroke={t.textMuted} strokeWidth={1} />
+            <text x={x0 + ra + 6} y={y0 - 6} fontSize="11" fill={t.textMuted}>{fmt(inclin, 0) + "°"}</text>
+          </g>
+        ) : null}
+        <text x={xm} y={ym} fontSize="12" fontWeight="600" fill={t.textPrimary} textAnchor={nx < -0.3 ? "end" : (nx > 0.3 ? "start" : "middle")} dominantBaseline="middle">{fmt(L, 2) + " m"}</text>
+      </svg>
+    );
+  })();
+
+  const ligneHyp = (() => {
+    if (r === null || r.hyp === undefined) return "";
+    const h = r.hyp;
+    if (cat.modele === "flexion" && (h.G === undefined) === false) {
+      return "Poutre sur 2 appuis, portée " + fmt(h.portee, 2) + " m, " + cat.libelleEntraxe.toLowerCase() + " " + fmt(h.entraxe, 2) + " m · G " + fmt(h.G, 2) + (h.plancher ? " · Q " + fmt(h.Q, 2) : " · S " + fmt(h.S, 2)) + " kN/m²" + (h.plancher ? " (plancher habitation)" : " (neige selon le rampant)");
+    }
+    if ((h.N === undefined) === false) {
+      return "N = " + fmt(h.N / 1000, 1) + " kN" + (cat.modele === "poteau" ? " (" + fmt(h.surface, 1) + " m² de toiture, marge 1,2)" : " (effort donné)") + (h.lambda ? " · flambement k = 1 sur " + fmt(L, 2) + " m, λ " + fmt(h.lambda, 0) + ", kc " + fmt(h.kc, 2) : "");
+    }
+    return "";
+  })();
+
+  return (
+    <div>
+      {entete}
+      <div style={{ ...cardStyle, padding: 0, marginBottom: 0, overflow: "visible" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid " + t.cardBorder, position: "relative" }}>
+          <button type="button" onClick={() => setMenu(menu === false)} aria-label="Catégories d'éléments" aria-expanded={menu} aria-haspopup="true"
+            style={{ ...btnSecondary, width: 38, height: 38, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          </button>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Générateur d'éléments</div>
+            <div style={{ fontSize: 17, fontWeight: 700, color: t.textPrimary }}>{cat.label}</div>
+          </div>
+          {menu ? (
+            <>
+              <div data-echap="fermer" onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
+              <div ref={menuRef} role="menu" aria-label="Catégories d'éléments" style={{ position: "absolute", top: 58, left: 12, zIndex: 41, width: 260, maxHeight: 420, overflowY: "auto", background: t.cardBg || t.bgRoot, border: "1px solid " + t.cardBorder, borderRadius: 8, boxShadow: "0 12px 32px rgba(15, 23, 42, 0.25)", padding: 6 }}>
+                {GEN_CATEGORIES.map((c) => (
+                  <button key={c.id} type="button" role="menuitem" onClick={() => choisir(c)}
+                    style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 10px", borderRadius: 6, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 14,
+                      background: c.id === catId ? cl("rgba(245, 158, 11, 0.15)", "#fef3c7") : "transparent", color: c.id === catId ? cl("#fbbf24", "#92400e") : t.textPrimary, fontWeight: c.id === catId ? 600 : 400 }}>
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
+
+        <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.1fr)", gap: 0 }}>
+          <div style={{ padding: 16, borderRight: "1px solid " + t.cardBorder, display: "flex", flexDirection: "column", gap: 12 }}>
+            {titreBloc("La pièce")}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              {champ("longueur", "Longueur", "m")}
+              {cat.modele === "poteau" ? null : champ("inclinaison", "Inclinaison", "°", "0 = horizontale")}
+              {cat.modele === "flexion" ? champ("portee", "Portée entre appuis", "m", "Le calcul se fait sur cette portée.") : null}
+              {cat.modele === "flexion" ? champ("entraxe", cat.libelleEntraxe, "m") : null}
+              {cat.modele === "poteau" ? champ("surface", "Surface de toiture reprise", "m²", "La part de toit qui descend dans ce poteau.") : null}
+              {cat.modele === "effort" ? champ("effort", "Effort de compression", "kN", "Issu de ton calcul de contreventement.") : null}
+            </div>
+            <label style={{ display: "block" }}>
+              <span style={lbl}>Essence</span>
+              <select value={essence} onChange={(e) => setEssence(e.target.value)} style={inp}>
+                {Object.keys(GEN_ESSENCES).map((k) => <option key={k} value={k}>{GEN_ESSENCES[k]}</option>)}
+              </select>
+            </label>
+            {titreBloc("Les charges")}
+            <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+              <label style={{ display: "block", flex: 1, minWidth: 0 }}>
+                <span style={lbl}>Commune</span>
+                <input type="text" value={commune} onChange={(e) => setCommune(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); localiser(); } }} placeholder="Ex. : Annecy" style={inp} />
+              </label>
+              <button type="button" onClick={localiser} style={{ ...btnSecondary, padding: "9px 12px", fontSize: 13 }}>{cherche ? "…" : "Localiser"}</button>
+            </div>
+            <div style={{ fontSize: 12.5, color: t.textMuted, lineHeight: 1.5 }}>
+              {zone ? (lieu.commune + " · altitude " + lieu.altitude + " m · neige zone " + zone.neige + (zone.inconnue ? " (supposée)" : "") + ", sk " + fmt(zone.skAltitude, 2) + " kN/m²") : "Commune non renseignée : neige par défaut, sk 0,45 kN/m²."}
+            </div>
+            {cat.plancher ? null : (
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <label style={{ display: "block", minWidth: 0 }}>
+                  <span style={lbl}>Couverture</span>
+                  <select value={couverture} onChange={(e) => setCouverture(e.target.value)} style={inp}>
+                    {Object.keys(GEN_COUVERTURES).map((k) => <option key={k} value={k}>{GEN_COUVERTURES[k]}</option>)}
+                  </select>
+                </label>
+                <label style={{ display: "block", minWidth: 0 }}>
+                  <span style={lbl}>Pente du toit (°)</span>
+                  <input type="text" inputMode="decimal" value={pente} onChange={(e) => setPente(e.target.value)} style={inp} />
+                </label>
+              </div>
+            )}
+          </div>
+
+          <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 8 }}>{epure}</div>
+            {r && r.sec ? (
+              <div>
+                <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Section conseillée</div>
+                <div style={{ fontSize: 26, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums", margin: "2px 0" }}>{r.sec.b + " × " + r.sec.h + " mm"}</div>
+                <div style={{ fontSize: 13, color: t.textSecondary }}>{r.sec.classe + " · taux de travail " + fmt(r.sec.tauxMax || 0, 0) + " % · Eurocode 5, à valider"}</div>
+                {r.releve ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 4 }}>{"Relevée au plancher métier de DEVIA (le calcul donnait " + r.mini.b + " × " + r.mini.h + ")."}</div> : null}
+                {r.releve === false && r.mini && (r.mini.b === r.sec.b && r.mini.h === r.sec.h) === false ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 4 }}>{"Mini calculée : " + r.mini.b + " × " + r.mini.h + " " + r.mini.classe + " (taux " + fmt(r.mini.tauxMax || 0, 0) + " %)"}</div> : null}
+              </div>
+            ) : (
+              <div role="status" style={{ fontSize: 13.5, lineHeight: 1.55, color: cl("#fcd34d", "#92400e"), background: cl("rgba(245, 158, 11, 0.08)", "#fffbeb"), border: "1px solid " + cl("rgba(245, 158, 11, 0.3)", "#fde68a"), borderRadius: 8, padding: "10px 12px" }}>
+                {(r && r.manque) || "Section non calculée."}
+              </div>
+            )}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <div style={{ fontSize: 12.5, color: t.textMuted }}>Longueur<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(L, 2) + " m"}</div></div>
+              <div style={{ fontSize: 12.5, color: t.textMuted }}>Inclinaison<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(inclin, 1) + "°"}</div></div>
+              {inclin > 0 && inclin < 90 ? <div style={{ fontSize: 12.5, color: t.textMuted }}>Projection<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(L * Math.cos(rad), 3) + " m"}</div></div> : null}
+              {inclin > 0 && inclin < 90 ? <div style={{ fontSize: 12.5, color: t.textMuted }}>Hauteur<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(L * Math.sin(rad), 3) + " m"}</div></div> : null}
+            </div>
+            {ligneHyp ? <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.5 }}>{ligneHyp}</div> : null}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
+              <button type="button" onClick={copier} style={{ ...btnSecondary, padding: "9px 14px", fontSize: 13 }}>{copie ? "Copié" : "Copier les cotes"}</button>
+              <button type="button" onClick={exporter} disabled={pieceIFC() === null} style={{ ...btnPrimary, padding: "9px 14px", fontSize: 13, opacity: pieceIFC() === null ? 0.5 : 1, cursor: pieceIFC() === null ? "not-allowed" : "pointer" }}>Exporter vers Cadwork (IFC)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Accueil de l Atelier : la question de VIA, un champ libre, les projets recents.
 const VIA_QUESTION = "Sur quel projet avançons-nous aujourd'hui ?";
+const VIA_CLE_MODE = "devia_atelier_mode";
 
-function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId, projets, onEnregistre, aOuvrir, onOuvert, onAncienDevis, onVoirProjets }) {
+function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId, projets, onEnregistre, aOuvrir, onOuvert, onAncienDevis, onVoirProjets, lireFichiers }) {
   const cle = "devia_atelier2_" + (userId || "local");
   const relire = () => {
     try { const s = localStorage.getItem(cle); return s ? JSON.parse(s) : null; } catch (e) { return null; }
@@ -9191,28 +9663,64 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const [projet, setProjet] = useState(() => { const s = relire(); return (s && s.projet) ? s.projet : {}; });
   const [lieu, setLieu] = useState(() => { const s = relire(); return (s && s.lieu) ? s.lieu : null; });
   const [projetId, setProjetId] = useState(() => { const s = relire(); return (s && s.projetId) ? s.projetId : null; });
+  const [etapeNom, setEtapeNom] = useState(() => { const s = relire(); return (s && typeof s.etape === "string") ? s.etape : null; });
+  const [mode, setModeEtat] = useState(() => {
+    try { const m = localStorage.getItem(VIA_CLE_MODE); return VIA_MODES.some((x) => x.id === m) ? m : "standard"; } catch (e) { return "standard"; }
+  });
   const [origine, setOrigine] = useState(null); // ancien projet devis ouvert dans l Atelier
   const [saisie, setSaisie] = useState("");
+  const [fichiers, setFichiers] = useState([]);  // documents joints au prochain message
+  const [avisFichier, setAvisFichier] = useState("");
+  const [glisse, setGlisse] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [metre, setMetre] = useState(null);
   const [metreBrut, setMetreBrut] = useState(null);
+  const [copie, setCopie] = useState("");
   const finRef = useRef(null);
+  const fichierRef = useRef(null);
+  const railRef = useRef(null);
   const modifie = useRef(false);       // rien n est enregistre tant que le charpentier n a rien demande
   const insertion = useRef(false);
 
+  const setMode = (m) => {
+    setModeEtat(m);
+    try { localStorage.setItem(VIA_CLE_MODE, m); } catch (e) { /* stockage indisponible */ }
+  };
+  // Le compte arrive parfois apres le premier affichage : on relit alors la session de
+  // l Atelier de CE compte (sinon un rechargement de page repartait d un Atelier vide).
+  const cleLue = useRef(cle);
   useEffect(() => {
-    try { localStorage.setItem(cle, JSON.stringify({ messages: messages.slice(-40), projet, lieu, projetId })); } catch (e) { /* stockage indisponible */ }
-  }, [messages, projet, lieu, projetId]);
+    if (cleLue.current === cle) return;
+    cleLue.current = cle;
+    const s = relire();
+    if (s === null) return;
+    setMessages(Array.isArray(s.messages) ? s.messages : []);
+    setProjet(s.projet || {}); setLieu(s.lieu || null); setProjetId(s.projetId || null);
+    setEtapeNom(typeof s.etape === "string" ? s.etape : null);
+    setMetre(null); setMetreBrut(null);
+  }, [cle]);
+  useEffect(() => {
+    if ((cleLue.current === cle) === false) return; // pas avant d avoir relu la bonne session
+    try { localStorage.setItem(cle, JSON.stringify({ messages: messages.slice(-40), projet, lieu, projetId, etape: etapeNom })); } catch (e) { /* stockage indisponible */ }
+  }, [messages, projet, lieu, projetId, etapeNom]);
   useEffect(() => { if (finRef.current) finRef.current.scrollTop = finRef.current.scrollHeight; }, [messages, enCours]);
 
   const zone = lieu ? getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "") : null;
   const pret = (typeof projet.type_projet === "string") && (projet.longueur > 0) && (projet.largeur > 0 || projet.type_projet === "garde_corps");
+  // Etapes du mode standard : une par piece, dans l ordre de montage.
+  const etapes = etapesDepuisMetre(metreBrut);
+  let iEtape = etapes.findIndex((e) => e.nom === etapeNom);
+  if (iEtape < 0) iEtape = 0;
+  const etape = (mode === "standard" && etapes.length > 0) ? etapes[iEtape] : null;
   const params3D = pret ? {
     hauteur: 3, pente: 35, couverture: "tuile_terre", essence: "sapin",
     ...projet,
     sk: zone ? zone.sk : 0.45, dS: zone ? zone.dS : 0, altitude: lieu ? lieu.altitude : 200,
     mode3D: "technique", vue3D: "assemble", fond3D: themeMode === "light" ? "blanc" : "noir", sectionMode: "conseillee",
+    pieceEtape: etape ? etape.nom : "",
   } : null;
+  // La piece en avant change sans reconstruire le visualiseur (la camera reste ou elle est).
+  const cleVue = params3D ? JSON.stringify({ ...params3D, pieceEtape: undefined }) : "";
   let secs = null;
   try { secs = (metre && params3D) ? calculerSectionsCharpente(metre, params3D, params3D.sk) : null; } catch (e) { secs = null; }
   const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -9231,7 +9739,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         nom: nom, commune: lieu ? lieu.commune : "",
         longueur: projet.longueur || null, largeur: projet.largeur || null, hauteur: projet.hauteur || null, pente: projet.pente || null,
         type_charpente: projet.type_projet || null,
-        devis_data: { atelier: { projet, lieu, messages: messages.slice(-40) }, projet: { ...projet, commune: lieu ? lieu.commune : "", description: nom } },
+        devis_data: { atelier: { projet, lieu, messages: messages.slice(-40), etape: etapeNom }, projet: { ...projet, commune: lieu ? lieu.commune : "", description: nom } },
       };
       try {
         if (projetId) {
@@ -9267,9 +9775,10 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         taux_travail_pct: (c && c.tauxMax) ? Math.round(c.tauxMax) : null,
       };
     }) : [];
-    const porteuses = ["Chevron", "Panne", "Panne faitiere", "Sabliere", "Arbaletrier", "Entrait", "Poteau", "Poincon", "Contrefiche", "Aretier", "Empannon", "Solive", "Porteuse", "Poutre porteuse", "Muraillere"];
     return {
-      projet: pret ? params3D : projet,
+      mode: mode === "standard" ? "standard (pièce par pièce)" : "avancé (structure complète)",
+      etape_en_cours: etape ? { numero: iEtape + 1, total: etapes.length, piece: etape.nom } : null,
+      projet: pret ? { ...params3D, pieceEtape: undefined } : projet,
       lieu: lieu ? { commune: lieu.commune, altitude_m: lieu.altitude, localisee: lieu.localisee } : null,
       charges: zone ? {
         zone_neige: zone.neige, sk_kN_m2: zone.sk, neige_avec_altitude_kN_m2: zone.skAltitude,
@@ -9278,19 +9787,44 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       resultats: metre ? {
         volume_bois_m3: Math.round((metre.totalVolume || 0) * 1000) / 1000, nombre_pieces: metre.nbPieces,
         pieces: pieces,
-        pieces_sans_section_ec5: pieces.filter((x) => porteuses.indexOf(x.nom) >= 0 && x.section_ec5_conseillee === null).map((x) => x.nom),
+        pieces_sans_section_ec5: pieces.filter((x) => VIA_PORTEUSES.indexOf(x.nom) >= 0 && x.section_ec5_conseillee === null).map((x) => x.nom),
         hypotheses: secs && secs._hyp ? secs._hyp : null,
       } : null,
     };
   };
 
+  const ajouterFichiers = (liste) => {
+    const tous = Array.from(liste || []);
+    const bons = tous.filter(fichierLisibleVIA);
+    if (bons.length < tous.length) {
+      setAvisFichier("VIA lit les PDF et les images (plan, photo, croquis). Les autres fichiers sont ignorés.");
+      setTimeout(() => setAvisFichier(""), 5000);
+    }
+    if (bons.length > 0) setFichiers((prev) => [...prev, ...bons].slice(0, 4));
+  };
+  const surGlisse = {
+    onDragOver: (e) => {
+      const types = e.dataTransfer ? Array.from(e.dataTransfer.types || []) : [];
+      if (types.indexOf("Files") >= 0) { e.preventDefault(); if (glisse === false) setGlisse(true); }
+    },
+    onDragLeave: (e) => { if (e.currentTarget.contains(e.relatedTarget) === false) setGlisse(false); },
+    onDrop: (e) => {
+      const n = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files.length : 0;
+      if (n === 0) return;
+      e.preventDefault(); setGlisse(false); ajouterFichiers(e.dataTransfer.files);
+    },
+  };
+
   const envoyer = async (texteBrut) => {
-    const texte = String(texteBrut || "").trim();
-    if (texte === "" || enCours) return;
+    const joints = fichiers.slice();
+    const texte0 = String(texteBrut || "").trim();
+    if ((texte0 === "" && joints.length === 0) || enCours) return;
+    const texte = texte0 === "" ? "Voici un document de mon projet." : texte0;
     modifie.current = true;
     const historique = messages.filter((m) => m.role === "moi" || (m.role === "via" && m.erreur === undefined)).slice(-12);
-    setMessages((prev) => [...prev, { role: "moi", texte }]);
+    setMessages((prev) => [...prev, joints.length > 0 ? { role: "moi", texte, fichiers: joints.map((f) => f.name) } : { role: "moi", texte }]);
     setSaisie("");
+    setFichiers([]);
     setEnCours(true);
     const msgs = [];
     historique.forEach((m) => {
@@ -9300,14 +9834,21 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       msgs.push({ role, content: m.texte });
     });
     const dernier = "ETAT DU PROJET (calculé par DEVIA) :\n" + JSON.stringify(etatProjet()) + "\n\nMESSAGE DU CHARPENTIER :\n" + texte;
-    if (msgs.length > 0 && msgs[msgs.length - 1].role === "user") msgs[msgs.length - 1].content += "\n\n" + dernier;
-    else msgs.push({ role: "user", content: dernier });
+    let texteFinal = dernier;
+    if (msgs.length > 0 && msgs[msgs.length - 1].role === "user") texteFinal = msgs.pop().content + "\n\n" + dernier;
     try {
+      let blocs = [];
+      if (joints.length > 0) {
+        if (lireFichiers) blocs = await lireFichiers(joints);
+        if (blocs.length === 0) throw new Error("Je n'arrive pas à lire ce document. Essaie un PDF ou une image (JPG, PNG).");
+      }
+      msgs.push({ role: "user", content: blocs.length > 0 ? [...blocs, { type: "text", text: texteFinal }] : texteFinal });
       const rep = await fetch("/api/chat", {
         method: "POST", headers: await enTetesIA(),
         body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: 1500, output_config: { effort: "low" }, system: VIA_SYSTEME, messages: msgs }),
       });
       if (rep.status === 429) throw new Error("VIA a atteint la limite d'usage pour le moment. Réessaie un peu plus tard.");
+      if (rep.status === 413) throw new Error("Le document est trop lourd pour VIA. Essaie une version plus légère ou une capture de la page utile.");
       if (rep.ok === false) throw new Error("VIA ne répond pas (erreur " + rep.status + "). Réessaie dans un instant.");
       const data = await rep.json();
       const bloc = (data && Array.isArray(data.content)) ? data.content.find((b) => b && b.type === "text" && b.text) : null;
@@ -9339,10 +9880,11 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const ouvrirProjet = (p) => {
     const at = p && p.devis_data ? p.devis_data.atelier : null;
     modifie.current = false;
-    setMetre(null); setMetreBrut(null); setSaisie("");
+    setMetre(null); setMetreBrut(null); setSaisie(""); setFichiers([]);
     if (at) {
       setMessages(Array.isArray(at.messages) ? at.messages : []);
       setProjet(at.projet || {}); setLieu(at.lieu || null); setProjetId(p.id); setOrigine(null);
+      setEtapeNom(typeof at.etape === "string" ? at.etape : null);
       return;
     }
     const d = (p && p.devis_data) || {};
@@ -9351,46 +9893,107 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       type_projet: pp.type_projet, longueur: pp.longueur, largeur: pp.largeur, hauteur: pp.hauteur, pente: pp.pente,
       couverture: pp.couverture, essence: d._essence, carport_pans: d._carportPans, carport_faitage: d._carportFaitage, debord: d._debord,
     }));
-    setMessages([]); setProjetId(null); setOrigine(p); setLieu(null);
+    setMessages([]); setProjetId(null); setOrigine(p); setLieu(null); setEtapeNom(null);
+    if (mode === "manuel") setMode("standard");
     const c = (p && p.commune) || pp.commune;
     if (c) localiserCommune(c).then((l) => { if (l) setLieu(l); });
   };
   useEffect(() => { if (aOuvrir) { ouvrirProjet(aOuvrir); if (onOuvert) onOuvert(); } }, [aOuvrir]);
+  // La pastille de l etape en cours reste visible dans la frise (sans faire defiler la page).
+  useEffect(() => {
+    const rail = railRef.current;
+    if (rail === null) return;
+    const b = rail.querySelector('[aria-current="step"]');
+    if (b) rail.scrollLeft = Math.max(0, b.offsetLeft - rail.clientWidth / 2 + b.offsetWidth / 2);
+  }, [etapeNom, mode, etapes.length]);
 
   const accueil = () => {
     modifie.current = false;
-    setMessages([]); setProjet({}); setLieu(null); setProjetId(null); setOrigine(null); setMetre(null); setMetreBrut(null); setSaisie("");
+    setMessages([]); setProjet({}); setLieu(null); setProjetId(null); setOrigine(null); setMetre(null); setMetreBrut(null); setSaisie(""); setFichiers([]); setEtapeNom(null);
   };
 
   const exporterIFC = () => {
     if (metreBrut === null || metreBrut.length === 0 || params3D === null) return;
-    const ifc = genererIFC(metreBrut, params3D);
-    const blob = new Blob([ifc], { type: "application/x-step" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "devia_" + (projet.type_projet || "structure") + ".ifc";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    telechargerIFCVIA(metreBrut, params3D, "devia_" + (projet.type_projet || "structure") + ".ifc");
+  };
+  const exporterEtape = () => {
+    if (etape === null || params3D === null) return;
+    const pieces = etape.pieces.filter((p) => p.pos);
+    if (pieces.length === 0) return;
+    telechargerIFCVIA(pieces, params3D, "devia_etape" + String(iEtape + 1).padStart(2, "0") + "_" + slugVIA(nomPieceVIA(etape.nom)) + ".ifc");
   };
 
+  // ---------- Bascule des modes : Standard (defaut), Avance, Manuel ----------
+  const aideMode = (VIA_MODES.find((m) => m.id === mode) || VIA_MODES[0]).aide;
+  const barreModes = (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+      <div style={{ fontSize: 13, color: t.textMuted }}>{aideMode}</div>
+      <div role="group" aria-label="Mode de création" style={{ display: "inline-flex", gap: 2, padding: 3, borderRadius: 8, border: "1px solid " + t.cardBorder, background: cl("rgba(255,255,255,0.03)", "#ffffff") }}>
+        {VIA_MODES.map((m) => (
+          <button key={m.id} type="button" aria-pressed={mode === m.id} title={m.aide} onClick={() => setMode(m.id)}
+            style={{ border: "none", borderRadius: 6, padding: "6px 14px", fontSize: 13, fontWeight: 600, fontFamily: "inherit", cursor: "pointer",
+              background: mode === m.id ? t.btnPrimBg : "transparent", color: mode === m.id ? t.btnPrimText : t.textSecondary }}>
+            {m.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  // ---------- MODE MANUEL : le generateur d elements ----------
+  if (mode === "manuel") {
+    return <GenerateurElements t={t} cardStyle={cardStyle} btnPrimary={btnPrimary} btnSecondary={btnSecondary} lieuProjet={lieu} projetVIA={projet} entete={barreModes} />;
+  }
+
+  // Champ libre + documents joints. grand = accueil.
   const champ = (grand) => (
-    <form onSubmit={(e) => { e.preventDefault(); envoyer(saisie); }} style={{ display: "flex", gap: 8, alignItems: "flex-end", padding: grand ? 0 : 12, borderTop: grand ? "none" : "1px solid " + t.cardBorder }}>
-      <textarea value={saisie} rows={grand ? 3 : 2} onChange={(e) => setSaisie(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter" && e.shiftKey === false) { e.preventDefault(); envoyer(saisie); } }}
-        placeholder={grand ? "Ex. : carport 2 pans 6 x 5 m à Rumilly, tuiles" : "Demande à VIA"}
-        aria-label="Message pour VIA" autoFocus={grand}
-        style={{ flex: 1, resize: "none", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 8, padding: grand ? "14px 16px" : "10px 12px", color: t.textPrimary, fontSize: grand ? 16 : 14, fontFamily: "inherit", lineHeight: 1.45, outline: "none" }} />
-      <button type="submit" style={{ ...btnPrimary, padding: grand ? "14px 20px" : "10px 14px", opacity: enCours ? 0.6 : 1 }}>Envoyer</button>
-    </form>
+    <div style={{ padding: grand ? 0 : 12, borderTop: grand ? "none" : "1px solid " + t.cardBorder }}>
+      <input ref={fichierRef} type="file" accept={VIA_TYPES_FICHIERS} multiple style={{ display: "none" }}
+        onChange={(e) => { ajouterFichiers(e.target.files); e.target.value = ""; }} />
+      {fichiers.length > 0 ? (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+          {fichiers.map((f, i) => (
+            <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: "100%", fontSize: 12.5, color: t.textPrimary, background: cl("rgba(255,255,255,0.05)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 6, padding: "4px 4px 4px 9px" }}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
+              <button type="button" aria-label={"Retirer " + f.name} onClick={() => setFichiers((prev) => prev.filter((x, k) => (k === i) === false))}
+                style={{ border: "none", background: "transparent", color: t.textMuted, cursor: "pointer", fontSize: 15, lineHeight: 1, padding: "0 5px" }}>×</button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <form onSubmit={(e) => { e.preventDefault(); envoyer(saisie); }} style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+        {grand ? null : (
+          <button type="button" onClick={() => { if (fichierRef.current) fichierRef.current.click(); }} aria-label="Joindre un plan, une photo ou un PDF" title="Joindre un plan, une photo ou un PDF"
+            style={{ ...btnSecondary, padding: 0, width: 40, height: 40, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 6.5l-6 6a1.6 1.6 0 0 0 2.3 2.3l6.4-6.4a3.2 3.2 0 0 0-4.5-4.5L5.2 10.4a4.8 4.8 0 0 0 6.8 6.8l5-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+        )}
+        <textarea value={saisie} rows={grand ? 3 : 2} onChange={(e) => setSaisie(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && e.shiftKey === false) { e.preventDefault(); envoyer(saisie); } }}
+          placeholder={grand ? "Décris-moi ton projet." : "Demande à VIA"}
+          aria-label="Message pour VIA" autoFocus={grand}
+          style={{ flex: 1, resize: "none", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 8, padding: grand ? "14px 16px" : "10px 12px", color: t.textPrimary, fontSize: grand ? 16 : 14, fontFamily: "inherit", lineHeight: 1.45, outline: "none" }} />
+        <button type="submit" style={{ ...btnPrimary, padding: grand ? "14px 20px" : "10px 14px", opacity: enCours ? 0.6 : 1 }}>Envoyer</button>
+      </form>
+      {grand ? (
+        <button type="button" onClick={() => { if (fichierRef.current) fichierRef.current.click(); }}
+          style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 10, padding: "16px 12px", borderRadius: 8, cursor: "pointer", fontFamily: "inherit",
+            border: "1.5px dashed " + (glisse ? t.gold : t.inputBorder), background: glisse ? cl("rgba(245, 158, 11, 0.08)", "#fffbeb") : "transparent", color: t.textSecondary, fontSize: 14 }}>
+          <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 7l4-4 4 4M4 13v3h12v-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <span><strong style={{ fontWeight: 600, color: t.textPrimary }}>Importer un document</strong> · plan, photo ou PDF, ou glisse-le ici</span>
+        </button>
+      ) : null}
+      {avisFichier ? <div role="status" style={{ fontSize: 12.5, color: t.textMuted, marginTop: 6 }}>{avisFichier}</div> : null}
+    </div>
   );
 
   // ---------- ACCUEIL : la question, le champ libre, les projets recents ----------
   if (messages.length === 0 && pret === false && origine === null) {
     const recents = (projets || []).slice(0, 8);
     return (
-      <div style={{ maxWidth: 760, margin: "40px auto 0" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
+      <div style={{ maxWidth: 760, margin: "28px auto 0" }} {...surGlisse}>
+        {barreModes}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, marginTop: 12 }}>
           <div style={{ width: 30, height: 30, borderRadius: 6, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#b45309"), display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>V</div>
           <span style={{ fontSize: 14, fontWeight: 600, color: t.textSecondary }}>VIA</span>
         </div>
@@ -9426,7 +10029,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   }
 
   // ---------- ESPACE DE TRAVAIL : VIA a gauche, la structure a droite ----------
-  const carte = { ...cardStyle, padding: 0, marginBottom: 0, display: "flex", flexDirection: "column", height: 640, overflow: "hidden" };
+  const carte = { ...cardStyle, padding: 0, marginBottom: 0, display: "flex", flexDirection: "column", height: 680, overflow: "hidden" };
   const chiffre = (label, valeur, detail) => (
     <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 6, padding: "10px 12px", minWidth: 0 }}>
       <div style={{ fontSize: 11, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}</div>
@@ -9436,10 +10039,92 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   );
   const derniereVia = (() => { for (let i = messages.length - 1; i >= 0; i--) { if (messages[i].role === "via") return i; } return -1; })();
 
+  // ---------- MODE STANDARD : la piece de l etape, a reporter dans Cadwork ----------
+  const carteEtape = (() => {
+    if ((mode === "standard") === false) return null;
+    if (etape === null) {
+      return (
+        <div style={{ borderTop: "1px solid " + t.cardBorder, padding: 14, fontSize: 13.5, color: t.textMuted }}>
+          {params3D ? "Calcul de la structure…" : "Dès que VIA connaît l'ouvrage, il te le sort pièce par pièce, dans l'ordre de montage."}
+        </div>
+      );
+    }
+    const sc = secs ? secs[etape.nom] : null;
+    const c = (sc && sc.conseillee) ? sc.conseillee : null;
+    const porteuse = VIA_PORTEUSES.indexOf(etape.nom) >= 0;
+    const sectionsTxt = etape.sections.map((x) => x.s.replace(" x ", " × ") + (etape.sections.length > 1 ? " (" + x.n + ")" : "")).join(", ");
+    const cEc5 = c ? (Math.min(c.b, c.h) + " x " + Math.max(c.b, c.h)) : "";
+    const meme = c && etape.sections.length === 1 && etape.sections[0].s === cEc5;
+    const noteEc5 = c
+      ? (meme ? "Eurocode 5 conseillée · " + c.classe : "EC5 conseillée : " + c.b + " × " + c.h + " " + c.classe)
+      : (porteuse ? "Pas de section Eurocode 5 calculée : section par défaut, à vérifier." : "Section dessinée, pièce non dimensionnée par DEVIA.");
+    const longs = etape.longueurs.slice(0, 3).map((x) => x.n + " × " + fmt(x.l, 2) + " m").join(", ") + (etape.longueurs.length > 3 ? " (+" + (etape.longueurs.length - 3) + ")" : "");
+    const nom = nomPieceVIA(etape.nom);
+    const texteCotes = () => [
+      "DEVIA · " + titre + (lieu ? " · " + lieu.commune : ""),
+      "Étape " + (iEtape + 1) + "/" + etapes.length + " : " + nom,
+      "Quantité : " + etape.nombre,
+      "Section : " + etape.sections.map((x) => x.s + " mm" + (etape.sections.length > 1 ? " (" + x.n + " pièces)" : "")).join(", ") + " (largeur x hauteur)",
+      "Longueurs : " + etape.longueurs.map((x) => x.n + " x " + fmt(x.l, 2) + " m").join(", "),
+      c ? ("Section EC5 conseillée : " + c.b + " x " + c.h + " mm " + c.classe + " (Eurocode 5, à valider)") : ("Section EC5 : " + (porteuse ? "non calculée, à vérifier" : "pièce non dimensionnée par DEVIA")),
+      "Volume : " + fmt(etape.volume, 3) + " m3",
+    ].join("\n");
+    const copier = async () => {
+      const ok = await copierTexteVIA(texteCotes());
+      if (ok) { setCopie(etape.nom); setTimeout(() => setCopie(""), 2000); }
+    };
+    const aller = (k) => { if (k >= 0 && k < etapes.length) setEtapeNom(etapes[k].nom); };
+    const petit = (label, valeur, detail, alerte) => (
+      <div style={{ minWidth: 0 }}>
+        <div style={{ fontSize: 11, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums", lineHeight: 1.3 }}>{valeur}</div>
+        {detail ? <div style={{ fontSize: 11.5, color: alerte ? cl("#fcd34d", "#92400e") : t.textMuted, marginTop: 1, lineHeight: 1.35 }}>{detail}</div> : null}
+      </div>
+    );
+    return (
+      <div style={{ borderTop: "1px solid " + t.cardBorder, padding: 12, display: "flex", flexDirection: "column", gap: 10 }} aria-label={"Étape " + (iEtape + 1) + " sur " + etapes.length + " : " + nom}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 26, height: 26, borderRadius: 6, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#b45309"), display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 12, flexShrink: 0 }}>V</div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 11, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>{"Étape " + (iEtape + 1) + " sur " + etapes.length}</div>
+            <div style={{ fontSize: 16, fontWeight: 700, color: t.textPrimary }}>{nom}</div>
+          </div>
+          <button type="button" onClick={() => aller(iEtape - 1)} disabled={iEtape === 0} aria-label="Étape précédente"
+            style={{ ...btnSecondary, padding: "7px 11px", fontSize: 13, opacity: iEtape === 0 ? 0.45 : 1, cursor: iEtape === 0 ? "default" : "pointer" }}>←</button>
+          <button type="button" onClick={() => aller(iEtape + 1)} disabled={iEtape >= etapes.length - 1}
+            style={{ ...btnSecondary, padding: "7px 12px", fontSize: 13, opacity: iEtape >= etapes.length - 1 ? 0.45 : 1, cursor: iEtape >= etapes.length - 1 ? "default" : "pointer" }}>{iEtape >= etapes.length - 1 ? "Dernière pièce" : "Pièce suivante →"}</button>
+        </div>
+        <div ref={railRef} style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2, position: "relative" }} role="group" aria-label="Toutes les étapes">
+          {etapes.map((e, k) => (
+            <button key={e.nom} type="button" onClick={() => aller(k)} aria-current={k === iEtape ? "step" : undefined}
+              style={{ flexShrink: 0, borderRadius: 999, padding: "4px 10px", fontSize: 12, fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap",
+                border: "1px solid " + (k === iEtape ? t.gold : t.cardBorder),
+                background: k === iEtape ? cl("rgba(245, 158, 11, 0.15)", "#fef3c7") : "transparent",
+                color: k === iEtape ? cl("#fbbf24", "#92400e") : (k < iEtape ? t.textMuted : t.textSecondary), fontWeight: k === iEtape ? 600 : 500 }}>
+              {(k < iEtape ? "✓ " : "") + nomPieceVIA(e.nom)}
+            </button>
+          ))}
+        </div>
+        <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "0.7fr 1.3fr 1.3fr 0.9fr", gap: 10 }}>
+          {petit("Quantité", String(etape.nombre), null)}
+          {petit("Section (mm)", sectionsTxt, noteEc5, c === null && porteuse)}
+          {petit("Longueurs", longs, null)}
+          {petit("Volume", fmt(etape.volume, 3) + " m³", null)}
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <button type="button" onClick={copier} style={{ ...btnSecondary, padding: "8px 12px", fontSize: 13 }}>{copie === etape.nom ? "Copié" : "Copier les cotes"}</button>
+          <button type="button" onClick={exporterEtape} style={{ ...btnPrimary, padding: "8px 12px", fontSize: 13 }}>{"Exporter " + (etape.nombre > 1 ? "ces pièces" : "cette pièce") + " (IFC)"}</button>
+          <span style={{ fontSize: 12, color: t.textMuted }}>Importée dans Cadwork, chaque pièce arrive à sa place.</span>
+        </div>
+      </div>
+    );
+  })();
+
   return (
     <div>
+      {barreModes}
       <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", gap: 16 }}>
-        <section style={carte} aria-label="VIA, l'assistant charpente">
+        <section style={{ ...carte, outline: glisse ? "2px dashed " + t.gold : "none", outlineOffset: -2 }} aria-label="VIA, l'assistant charpente" {...surGlisse}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid " + t.cardBorder }}>
             <div style={{ width: 30, height: 30, borderRadius: 6, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#b45309"), display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>V</div>
             <div style={{ flex: 1, fontWeight: 600, fontSize: 15, color: t.textPrimary }}>VIA</div>
@@ -9448,7 +10133,10 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
           <div ref={finRef} style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
             {messages.length === 0 ? <div style={{ fontSize: 14, color: t.textMuted }}>Que veux-tu changer ou vérifier ?</div> : null}
             {messages.map((m, i) => m.role === "moi" ? (
-              <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "9px 12px", fontSize: 14, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
+              <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "9px 12px", fontSize: 14, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>
+                {m.texte}
+                {Array.isArray(m.fichiers) && m.fichiers.length > 0 ? <div style={{ fontSize: 12, color: t.textMuted, marginTop: 4 }}>{"Joint : " + m.fichiers.join(", ")}</div> : null}
+              </div>
             ) : (
               <div key={i} style={{ maxWidth: "94%" }}>
                 <div style={{ fontSize: 14, lineHeight: 1.6, color: m.erreur ? cl("#fca5a5", "#b91c1c") : t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
@@ -9470,33 +10158,35 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid " + t.cardBorder }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 15, color: t.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre || (origine ? (origine.nom || "Projet") : "Structure")}</div>
-              <div style={{ fontSize: 12, color: t.textMuted }}>{lieu ? lieu.commune + " · altitude " + lieu.altitude + " m" : "Commune à préciser"}</div>
+              <div style={{ fontSize: 12, color: t.textMuted }}>{(lieu ? lieu.commune + " · altitude " + lieu.altitude + " m" : "Commune à préciser") + (mode === "standard" && zone ? " · neige zone " + zone.neige + " · vent zone " + zone.vent : "")}</div>
             </div>
             {origine && onAncienDevis ? (
               <button type="button" onClick={() => onAncienDevis(origine)} style={{ ...btnSecondary, padding: "8px 12px", fontSize: 13 }}>Voir l'ancien devis</button>
             ) : null}
             {metreBrut && metreBrut.length > 0 ? (
-              <button type="button" onClick={exporterIFC} style={{ ...btnPrimary, padding: "8px 14px", fontSize: 13 }}>Ouvrir dans Cadwork (IFC)</button>
+              <button type="button" onClick={exporterIFC} style={{ ...(mode === "standard" ? btnSecondary : btnPrimary), padding: "8px 14px", fontSize: 13 }}>{mode === "standard" ? "Tout exporter (IFC)" : "Ouvrir dans Cadwork (IFC)"}</button>
             ) : null}
           </div>
           <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
             {params3D ? (
-              <Viewer3D key={JSON.stringify(params3D)} params={params3D} onMetre={(agg, brut) => { setMetre(agg); setMetreBrut(brut); }} />
+              <Viewer3D key={cleVue} params={params3D} onMetre={(agg, brut) => { setMetre(agg); setMetreBrut(brut); }} />
             ) : (
               <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", color: t.textMuted, fontSize: 14, lineHeight: 1.6 }}>
                 Type d'ouvrage et dimensions à préciser.
               </div>
             )}
           </div>
-          <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, padding: 12, borderTop: "1px solid " + t.cardBorder }}>
-            {chiffre("Volume bois", metre ? fmt(metre.totalVolume || 0, 3) + " m³" : "-", null)}
-            {chiffre("Pièces", metre ? String(metre.nbPieces) : "-", null)}
-            {chiffre("Neige", zone ? fmt(zone.skAltitude, 2) + " kN/m²" : "-", zone ? "zone " + zone.neige + (zone.inconnue ? " (supposée)" : "") : "commune à préciser")}
-            {chiffre("Vent", zone ? "zone " + zone.vent : "-", zone ? "qb " + fmt(zone.qb, 2) + " kN/m²" : null)}
-          </div>
+          {mode === "standard" ? carteEtape : (
+            <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, padding: 12, borderTop: "1px solid " + t.cardBorder }}>
+              {chiffre("Volume bois", metre ? fmt(metre.totalVolume || 0, 3) + " m³" : "-", null)}
+              {chiffre("Pièces", metre ? String(metre.nbPieces) : "-", null)}
+              {chiffre("Neige", zone ? fmt(zone.skAltitude, 2) + " kN/m²" : "-", zone ? "zone " + zone.neige + (zone.inconnue ? " (supposée)" : "") : "commune à préciser")}
+              {chiffre("Vent", zone ? "zone " + zone.vent : "-", zone ? "qb " + fmt(zone.qb, 2) + " kN/m²" : null)}
+            </div>
+          )}
         </section>
       </div>
-      {metre && params3D ? (
+      {metre && params3D && mode === "avance" ? (
         <div style={{ ...cardStyle, marginTop: 16 }}>
           <div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>Pièces, sections et hypothèses</div>
           <PanneauTechnique data={metre} params={params3D} zoneInfo={zone || { sk: 0.45, dS: 0 }} sectionMode="conseillee" />
@@ -12501,7 +13191,8 @@ return (
         projets={projects}
         onEnregistre={(ligne, maj) => setProjects((prev) => maj ? prev.map((x) => x.id === ligne.id ? { ...x, ...ligne } : x) : [ligne, ...prev])}
         aOuvrir={atelierAOuvrir} onOuvert={() => setAtelierAOuvrir(null)}
-        onAncienDevis={(p) => loadProjectDetails(p)} onVoirProjets={() => setActiveTab("projets")} />
+        onAncienDevis={(p) => loadProjectDetails(p)} onVoirProjets={() => setActiveTab("projets")}
+        lireFichiers={buildFileBlocks} />
     )}
     {activeTab === "devis" && (
       <div>
