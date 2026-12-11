@@ -16,7 +16,7 @@ const EC5_BOIS = { C18:{fmk:18,E:9000}, C24:{fmk:24,E:11000}, C30:{fmk:30,E:1200
 const EC5_GAMMA_M = 1.3; // bois massif
 const EC5_KMOD = {
   1:{permanent:0.6,long:0.7,moyen:0.8,court:0.9,instant:1.1},
-  2:{permanent:0.6,long:0.7,moyen:0.8,court:0.9,instant:0.9},
+  2:{permanent:0.6,long:0.7,moyen:0.8,court:0.9,instant:1.1}, // EN 1995-1-1 tab. 3.1 : classes 1 et 2 identiques
   3:{permanent:0.5,long:0.55,moyen:0.65,court:0.7,instant:0.9},
 };
 const EC5_KDEF = {1:0.6,2:0.8,3:2.0};
@@ -282,7 +282,13 @@ function ec5VerifierFlexion(o) {
   const mat = EC5_BOIS[o.classe];
   const L = o.portee * 1000;
   const IGz = (o.b * Math.pow(o.h, 3)) / 12;
-  let qELU = 1.35*o.G + 1.5*o.Q; if (o.S>0) qELU += 0.5*o.S;
+  // Combinaison ELU (EN 1990, 6.10) : l action variable dominante a 1,5, l autre a 1,5 x psi0.
+  // Toiture (Q = 0) : la neige domine, 1,35 G + 1,5 S. Avant le 10/12 : 1,35 G + 1,5 Q + 0,5 S,
+  // la neige comptait trois fois moins (ecart releve en preparant la fenetre Calcul, Mathis : corriger).
+  // psi0 neige 0,5 (0,7 au-dessus de 1000 m) ; psi0 exploitation 0 en toiture, 0,7 en habitation.
+  const psi0S = (o.altitude || 0) > 1000 ? 0.7 : 0.5;
+  const psi0Q = (o.typeBatiment === "plancher") ? 0.7 : 0;
+  const qELU = Math.max(1.35*o.G + 1.5*o.Q + 1.5*psi0S*(o.S||0), 1.35*o.G + 1.5*(o.S||0) + 1.5*psi0Q*o.Q);
   // Console (porte-a-faux, ex balcon) : M = qL2/2 ; sinon poutre 2 appuis : M = qL2/8
   const Mfz = o.console ? (qELU*o.entraxe*L*L)/2 : (qELU*o.entraxe*L*L)/8;
   const sigmaMax = Mfz/(IGz/(0.5*o.h));
@@ -696,9 +702,9 @@ function calculerSectionsCharpente(metreAgrege, params, sk) {
     // --- CAS SPECIAL POINCON : compression + flambement (hypotheses validees Mathis 26/07) ---
     // N = charge faitiere (qELU x entraxe fermes x bande 1.5m) + demi poids propre entrait suspendu
     // Flambement : k = 1.0 (articule-articule), longueur = hauteur reelle du poincon
-    // Combinaison ELU identique au moteur flexion : 1.35G + 1.5Q + 0.5S
+    // Combinaison ELU identique au moteur flexion : neige dominante, 1.35G + 1.5S (10/12)
     if (g.nom === "Poincon") {
-      const qELUp = 1.35*ch.G + 1.5*ch.Q + (ch.S > 0 ? 0.5*ch.S : 0);
+      const qELUp = Math.max(1.35*ch.G + 1.5*ch.Q + 0.75*ch.S, 1.35*ch.G + 1.5*ch.S);
       const gEntrait = metreAgrege.groupes.find((gr) => gr.nom === "Entrait");
       const demiEntraitKN = gEntrait ? ((gEntrait.poids / Math.max(1, gEntrait.nombre)) / 2) * 0.00981 : 0;
       const Np = (qELUp * ENTRAXE_FERMES * 1.5 + demiEntraitKN) * 1000;
@@ -726,7 +732,7 @@ function calculerSectionsCharpente(metreAgrege, params, sk) {
     // W = qELU x entraxe fermes x lg/2 ; contrefiche a 45 deg : N = (5/8 W) x rac(2)
     // Flambement : k = 1.0, longueur reelle de la contrefiche
     if (g.nom === "Contrefiche") {
-      const qELUc2 = 1.35*ch.G + 1.5*ch.Q + (ch.S > 0 ? 0.5*ch.S : 0);
+      const qELUc2 = Math.max(1.35*ch.G + 1.5*ch.Q + 0.75*ch.S, 1.35*ch.G + 1.5*ch.S);
       const Wc = qELUc2 * ENTRAXE_FERMES * (lgBat / 2);
       const Ncf = ((5/8) * Wc * Math.SQRT2) * 1000;
       const lFlambC = Math.max(0.5, g.longueurUnitMax);
@@ -8069,7 +8075,7 @@ function PanneauTechnique({ data, params, zoneInfo, sectionMode = "conseillee" }
                 ["Charge permanente G", fmt(secsRef._hyp.G, 2) + " kN/m2"],
                 ["Charge d exploitation Q", fmt(secsRef._hyp.Q, 2) + " kN/m2"],
                 ["Charge de neige S", fmt(secsRef._hyp.S, 2) + " kN/m2 (sk = " + fmt(secsRef._hyp.sk, 2) + ")"],
-                ["Combinaison ELU", "1,35 G + 1,5 Q + 0,5 S"],
+                ["Combinaison ELU", "1,35 G + 1,5 S (neige dominante)"],
               ].map((r, i) => (
                 <tr key={i}>
                   <td style={{ ...td, color: cl("#a3b1c4", "#556378") }}>{r[0]}</td>
@@ -9146,13 +9152,16 @@ const VIA_SYSTEME =
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
   "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
   "8. Si le charpentier joint un plan, une photo ou un PDF, relève le type d'ouvrage, les dimensions, la pente et la commune, remplis projet avec ce que tu as lu, et dis en une phrase ce qui reste à confirmer. Ne devine jamais une cote illisible.\n" +
-  "9. En mode standard, le charpentier avance pièce par pièce (etape_en_cours dans l'ETAT) et la reporte dans Cadwork : réponds sur cette pièce, sauf s'il demande autre chose.\n" +
+  "9. MODE STANDARD (chantier) : le charpentier dessine dans Cadwork ; DEVIA fixe les charges du chantier, puis dimensionne une pièce à la fois. Remplis chantier avec ce que tu apprends du site et element quand il demande une pièce. Pour un chevron, il faut au moins la longueur du pan et la pente : demande ce qui manque. Commente le calcul (charges, combinaison qui gouverne, vérification la plus chargée) avec les chiffres de l'ETAT uniquement.\n" +
+  "10. MODE AVANCE : remplis projet (structure complète) ; le charpentier la sort pièce par pièce (etape_en_cours) pour Cadwork.\n" +
   "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
   "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
   "COUVERTURES : tuile_terre, tuile_beton, ardoise, bac_acier, zinc, shingle, fibrociment. ESSENCES : sapin, epicea, douglas, chene, meleze.\n" +
   "Unités : longueur (le long du faîtage), largeur et hauteur (sous sablière) en mètres, pente en degrés, debord (dépassée de toiture) en mètres.\n" +
+  "CHANTIER (mode standard) : terrain \"0\", \"II\", \"IIIa\", \"IIIb\" ou \"IV\" (catégorie de terrain du vent) ; hauteur au faîtage en m ; toiture \"2_pans_ferme\", \"1_pan_ferme\", \"2_pans_isole\" ou \"1_pan_isole\" (isolé = carport, préau, auvent ouvert) ; couverture ; pente ; exposition \"normal\", \"balaye\" ou \"abrite\" ; classe_service 1, 2 ou 3 ; usage \"courant\" ou \"agricole\". La commune va dans le champ commune.\n" +
+  "ELEMENT (mode standard) : categorie parmi Chevron, Panne, Panne faitiere, Sabliere, Arbaletrier, Entrait, Solive, Poutre porteuse, Poteau, Contrefiche, Lien ; longueur (m, longueur du pan pour un chevron, hauteur pour un poteau) ; pente (degrés) ; appuis (nombre) ; travees ; entraxe (m) ; surface (m², toit repris par un poteau) ; effort (kN, lien ou contrefiche) ; inclinaison (degrés) ; quantite.\n" +
   "REPONDS UNIQUEMENT avec un objet JSON, sans aucun texte autour :\n" +
-  "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"propositions\": [\"réponse courte\"]}\n" +
+  "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"chantier\": {\"terrain\": \"IIIa\"} ou null, \"element\": {\"categorie\": \"Chevron\", \"longueur\": 4.5, \"pente\": 35} ou null, \"propositions\": [\"réponse courte\"]}\n" +
   "propositions : de 0 à 3 réponses courtes (moins de 40 caractères) que le charpentier peut choisir d'un clic.";
 
 // Commune -> nom officiel, code INSEE, altitude et zone sismique (memes services que le formulaire).
@@ -9217,9 +9226,8 @@ function nettoyerProjetVIA(brut) {
 // l ordre ou on la monte, pour la reporter dans Cadwork. Avance : tout d un coup.
 // Manuel : le generateur d elements, une piece seule.
 const VIA_MODES = [
-  { id: "standard", label: "Standard", aide: "Pièce par pièce, à reporter dans Cadwork" },
-  { id: "avance", label: "Avancé", aide: "Toute la structure d'un coup" },
-  { id: "manuel", label: "Manuel", aide: "Une pièce seule, tu choisis la catégorie" },
+  { id: "standard", label: "Standard", aide: "Le chantier, puis chaque pièce avec son calcul" },
+  { id: "avance", label: "Avancé", aide: "Toute la structure, sortie pièce par pièce" },
 ];
 // Ordre de montage : ce qui porte d abord, ce qui est porte ensuite.
 const VIA_ORDRE_ETAPES = [
@@ -9298,6 +9306,36 @@ function telechargerIFCVIA(metre, params, nomFichier) {
 const VIA_TYPES_FICHIERS = "application/pdf,image/png,image/jpeg,image/webp,image/gif";
 const fichierLisibleVIA = (f) => f && (f.type === "application/pdf" || String(f.type || "").indexOf("image/") === 0);
 
+// Ne garde du chantier et de l element proposes par VIA que des valeurs connues et bornees.
+function nettoyerChantierVIA(brut) {
+  const c = {};
+  if (brut === null || (typeof brut === "object") === false) return c;
+  if (VENT_TERRAINS[String(brut.terrain)]) c.terrain = String(brut.terrain);
+  const h = parseFloat(brut.hauteur);
+  if (Number.isFinite(h) && h >= 1 && h <= 40) c.hauteur = h;
+  if (VENT_TOITURES[brut.toiture]) c.toiture = brut.toiture;
+  if (VIA_COUVERTURES.indexOf(brut.couverture) >= 0) c.couverture = brut.couverture;
+  const pe = parseFloat(brut.pente);
+  if (Number.isFinite(pe) && pe >= 0 && pe <= 75) c.pente = pe;
+  if (CHANTIER_EXPOSITIONS[brut.exposition]) c.exposition = brut.exposition;
+  const cs = parseInt(brut.classe_service, 10);
+  if (cs >= 1 && cs <= 3) c.classeService = cs;
+  if (brut.usage === "courant" || brut.usage === "agricole") c.usage = brut.usage;
+  return c;
+}
+const VIA_BORNES_ELEMENT = { longueur: [0.2, 30], pente: [0, 75], appuis: [2, 12], travees: [1, 8], entraxe: [0.2, 8], surface: [0.5, 300], effort: [0.1, 1000], inclinaison: [0, 90], quantite: [1, 1000] };
+function nettoyerElementVIA(brut) {
+  if (brut === null || (typeof brut === "object") === false) return null;
+  const cat = ELEMENTS_GEN.find((x) => x.id === brut.categorie || x.label === brut.categorie);
+  if (cat === undefined) return null;
+  const e = { cat: cat.id };
+  Object.keys(VIA_BORNES_ELEMENT).forEach((k) => {
+    const v = parseFloat(brut[k]);
+    if (Number.isFinite(v) && v >= VIA_BORNES_ELEMENT[k][0] && v <= VIA_BORNES_ELEMENT[k][1]) e[k] = String(v);
+  });
+  return e;
+}
+
 // Premier objet JSON complet d une reponse (accolades equilibrees, chaines respectees).
 function extraireJSONVIA(texte) {
   const s = String(texte || "").replace(/\x60\x60\x60json|\x60\x60\x60/g, "");
@@ -9317,337 +9355,550 @@ function extraireJSONVIA(texte) {
 }
 
 // ============================================================
-// GENERATEUR D ELEMENTS (mode manuel, 10/12) : une piece seule, dimensionnee par le
-// moteur Eurocode 5 de DEVIA avec les charges de la commune. Rien de nouveau dans le
-// calcul : memes fonctions que le devis (ec5DescenteCharge, dimensionnerPiece,
-// ec5ChargePoteau, dimensionnerPoteau) et meme plancher metier.
+// CHANTIER ET CALCUL D UN ELEMENT (Atelier, mode standard, 10/12)
+// Le chantier fixe une fois les charges du site (couverture, neige, vent) ; chaque element
+// est ensuite calcule a part : charges, directions, combinaisons et verifications visibles.
+// Materiau : EN 338. Verifications : EN 1995-1-1. Vent : EN 1991-1-4 et annexe nationale.
+// Tout ce qui est nouveau ici est A FAIRE VALIDER (prof) avant d etre cru.
 // ============================================================
-const GEN_CATEGORIES = [
-  { id: "Poteau", label: "Poteau", modele: "poteau", longueur: 2.8, inclinaison: 90 },
-  { id: "Sabliere", label: "Sablière", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 1.0, libelleEntraxe: "Largeur chargée" },
-  { id: "Entrait", label: "Entrait", modele: "flexion", longueur: 6, inclinaison: 0, entraxe: 4, libelleEntraxe: "Entraxe des fermes" },
-  { id: "Arbaletrier", label: "Arbalétrier", modele: "flexion", longueur: 4, inclinaison: 35, entraxe: 4, libelleEntraxe: "Entraxe des fermes", suitPente: true },
-  { id: "Contrefiche", label: "Contrefiche", modele: "effort", longueur: 1.5, inclinaison: 45 },
-  { id: "Lien", label: "Lien", modele: "effort", longueur: 1.0, inclinaison: 45 },
-  { id: "Panne", label: "Panne", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 1.5, libelleEntraxe: "Largeur chargée" },
-  { id: "Panne faitiere", label: "Panne faîtière", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 1.5, libelleEntraxe: "Largeur chargée" },
-  { id: "Chevron", label: "Chevron", modele: "flexion", longueur: 4, portee: 1.8, inclinaison: 35, entraxe: 0.6, libelleEntraxe: "Entraxe", suitPente: true },
-  { id: "Solive", label: "Solive de plancher", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 0.5, libelleEntraxe: "Entraxe", plancher: true },
-  { id: "Poutre porteuse", label: "Poutre porteuse de plancher", modele: "flexion", longueur: 4, inclinaison: 0, entraxe: 2.5, libelleEntraxe: "Largeur chargée", plancher: true },
-];
-const GEN_COUVERTURES = { tuile_terre: "Tuile terre cuite", tuile_beton: "Tuile béton", ardoise: "Ardoise", bac_acier: "Bac acier", zinc: "Zinc", shingle: "Shingle", fibrociment: "Fibrociment" };
-const GEN_ESSENCES = { sapin: "Sapin", epicea: "Épicéa", douglas: "Douglas", chene: "Chêne", meleze: "Mélèze" };
-const nombreGEN = (s) => { const v = parseFloat(String(s === undefined || s === null ? "" : s).replace(",", ".")); return Number.isFinite(v) ? v : NaN; };
+const EC5_FVK = { C18: 3.4, C24: 4.0, C30: 4.0 };    // cisaillement, MPa (EN 338)
+const EC5_FC90K = { C18: 2.2, C24: 2.5, C30: 2.7 };  // compression perpendiculaire au fil, MPa (EN 338)
+const EC5_KCR = 0.67;  // fissuration, bois massif (EN 1995-1-1, 6.1.7)
+const EC5_KC90 = 1.0;  // appui : valeur de base, cote sur (1,25 ou 1,5 possibles selon l appui)
+const VENT_TERRAINS = {
+  "0": { nom: "0 · mer, lac, plan d'eau", z0: 0.005, zmin: 1 },
+  II: { nom: "II · rase campagne, peu d'obstacles", z0: 0.05, zmin: 2 },
+  IIIa: { nom: "IIIa · bocage, champs avec haies", z0: 0.2, zmin: 5 },
+  IIIb: { nom: "IIIb · zone urbanisée, industrielle, forêt", z0: 0.5, zmin: 9 },
+  IV: { nom: "IV · centre-ville dense", z0: 1.0, zmin: 15 },
+};
+const VENT_VB0 = { "1": 22, "2": 24, "3": 26, "4": 28 }; // m/s, annexe nationale
+const VENT_TOITURES = {
+  "2_pans_ferme": "Bâtiment fermé, toiture 2 pans",
+  "1_pan_ferme": "Bâtiment fermé, toiture 1 pan",
+  "2_pans_isole": "Toiture isolée 2 pans (carport, préau)",
+  "1_pan_isole": "Toiture isolée 1 pan (carport, auvent)",
+};
+// Partie courante de la toiture, cpe,10. 2 pans : zone H (vent de face, tab. 7.4a), zone I
+// (versant sous le vent) et zone H (vent de cote, tab. 7.4b). 1 pan : zone H, vent de face et
+// de dos (tab. 7.3a). Les rives et les egouts (zones F, G) sont plus defavorables.
+const CPE_PENTES = [5, 15, 30, 45, 60, 75];
+const CPE_TOITURES = {
+  "2_pans_ferme": { max: [0.2, 0.2, 0.4, 0.6, 0.7, 0.8], min: [-0.7, -0.6, -0.8, -0.9, -0.8, -0.8] },
+  "1_pan_ferme": { max: [0.0, 0.2, 0.4, 0.6, 0.7, 0.8], min: [-0.8, -0.9, -0.8, -0.7, -0.5, -0.5] },
+};
+// Toitures isolees, zone A, sans obstruction dessous (phi = 0) : tab. 7.6 et 7.7.
+const CPNET_TOITURES = {
+  "1_pan_isole": { pentes: [0, 5, 10, 15, 20, 25, 30], max: [0.2, 0.4, 0.5, 0.7, 0.8, 1.0, 1.2], min: [-0.5, -0.7, -0.9, -1.1, -1.3, -1.6, -1.8] },
+  "2_pans_isole": { pentes: [5, 10, 15, 20, 25, 30], max: [0.3, 0.4, 0.4, 0.6, 0.7, 0.9], min: [-0.6, -0.7, -0.8, -0.9, -1.0, -1.0] },
+};
+// Espacement des chevrons par couverture (meme registre que le dessin).
+const CHEVRON_ENTRAXE = { tuile_terre: 0.5, tuile_beton: 0.45, ardoise: 0.45, bac_acier: 0.7, zinc: 0.6, shingle: 0.45, fibrociment: 0.9 };
+const COUVERTURES_LIB = { tuile_terre: "Tuile terre cuite", tuile_beton: "Tuile béton", ardoise: "Ardoise", bac_acier: "Bac acier", zinc: "Zinc", shingle: "Shingle", fibrociment: "Fibrociment" };
+const CHANTIER_DEFAUT = { terrain: "IIIa", hauteur: 6, toiture: "2_pans_ferme", couverture: "tuile_terre", pente: 35, exposition: "normal", classeService: 2, usage: "courant" };
+const CHANTIER_EXPOSITIONS = { normal: "Normal", balaye: "Balayé par le vent", abrite: "Abrité" };
+const CHANTIER_SERVICES = { 1: "1 · intérieur chauffé", 2: "2 · abrité, non chauffé", 3: "3 · extérieur, exposé" };
 
-// Le calcul d une piece seule. Retourne { sec, mini, releve, hyp, manque } (sec = conseillee).
-function calculerElementGEN(cat, v, zone) {
+function interpCH(xs, ys, x) {
+  if (x <= xs[0]) return ys[0];
+  for (let i = 1; i < xs.length; i++) {
+    if (x <= xs[i]) return ys[i - 1] + (ys[i] - ys[i - 1]) * (x - xs[i - 1]) / (xs[i] - xs[i - 1]);
+  }
+  return ys[ys.length - 1];
+}
+
+// Pression dynamique de pointe qp(z), terrain plat (co = 1), annexe nationale francaise.
+function ventQp(zoneVent, categorie, z) {
+  const t = VENT_TERRAINS[categorie] || VENT_TERRAINS.IIIa;
+  const vb = VENT_VB0[String(zoneVent)] || 24;
+  const zz = Math.max(Number(z) || 0, t.zmin);
+  const kr = 0.19 * Math.pow(t.z0 / 0.05, 0.07);
+  const lnz = Math.log(zz / t.z0);
+  const kl = 1 - 0.0002 * Math.pow(Math.log10(t.z0) + 3, 6);
+  const Iv = kl / lnz;
+  const rho = 1.225;
+  const qb = 0.5 * rho * vb * vb / 1000;
+  const vm = kr * lnz * vb;
+  const qp = (1 + 7 * Iv) * 0.5 * rho * vm * vm / 1000;
+  return { vb: vb, qb: qb, qp: qp, ce: qp / qb, z: zz, kr: kr, Iv: Iv };
+}
+
+// Les charges du chantier, une fois pour toutes (kN/m2).
+// G : par m2 de toiture ; sH : neige par m2 en plan ; Wp / Ws : vent perpendiculaire a la toiture.
+function chargesChantier(ch, lieu) {
+  const c = { ...CHANTIER_DEFAUT, ...(ch || {}) };
+  const zone = lieu ? getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "") : null;
+  const altitude = lieu ? (Number(lieu.altitude) || 0) : 200;
+  const pente = Math.max(0, Math.min(75, Number(c.pente) || 0));
+  const notes = [];
+  const G = (EC5_COUV_POIDS[c.couverture] || 45) * EC5_G_TO_KN + EC5_POIDS_CHARPENTE;
   const sk = zone ? zone.sk : 0.45;
   const dS = zone ? zone.dS : 0;
-  const ch = ec5DescenteCharge(v.couverture, sk, v.pente, dS);
-  const plancher = (cat.plancher === true);
-  const res = { sec: null, mini: null, releve: false, hyp: {}, manque: "" };
-  if ((v.longueur > 0) === false) { res.manque = "Indique la longueur de la pièce."; return res; }
-  const plancherMetier = (s) => {
-    const pm = PLANCHER_METIER[cat.id];
-    if (s === null || pm === undefined) return s;
-    const r = { ...s };
-    if (r.b < pm[0]) { r.b = pm[0]; res.releve = true; }
-    if (r.h < pm[1]) { r.h = pm[1]; res.releve = true; }
-    return r;
+  const mu1 = ec5Mu1(Math.max(pente, 0.001));
+  const Ce = ceNeige(c.exposition);
+  const sH = mu1 * (sk + dS) * Ce;
+  const zoneVent = (zone && zone.vent) ? String(zone.vent) : "2";
+  if (zone === null) notes.push("Commune non renseignée : neige sk 0,45 et vent zone 2 supposés.");
+  else if (zone.ventInconnu) notes.push("Zone de vent supposée (" + zoneVent + ") : commune absente de la table.");
+  const v = ventQp(zoneVent, c.terrain, c.hauteur);
+  const isole = (CPNET_TOITURES[c.toiture] === undefined) === false;
+  let cMax, cMin, Wp, Ws;
+  if (isole) {
+    const tb = CPNET_TOITURES[c.toiture];
+    cMax = interpCH(tb.pentes, tb.max, pente);
+    cMin = interpCH(tb.pentes, tb.min, pente);
+    Wp = v.qp * cMax;
+    Ws = v.qp * cMin;
+    if (pente > 30) notes.push("Toiture isolée au-delà de 30° : coefficients de 30° retenus.");
+  } else {
+    const tb = CPE_TOITURES[c.toiture] || CPE_TOITURES["2_pans_ferme"];
+    cMax = interpCH(CPE_PENTES, tb.max, pente);
+    cMin = interpCH(CPE_PENTES, tb.min, pente);
+    Wp = v.qp * (cMax + 0.3);   // pression dehors, depression dedans (cpi -0,3)
+    Ws = v.qp * (cMin - 0.2);   // depression dehors, surpression dedans (cpi +0,2)
+    if (c.toiture === "1_pan_ferme") notes.push("1 pan : vent de côté (tab. 7.3b) non pris en compte.");
+  }
+  if (pente < 5) notes.push("Pente sous 5° : coefficients de vent d'une pente de 5° retenus.");
+  notes.push("Vent en partie courante (cpe,10). Rives et égouts plus exposés : fixations à vérifier à part.");
+  const surMille = altitude > 1000;
+  return {
+    zone: zone, altitude: altitude, pente: pente, G: G, sk: sk, dS: dS, mu1: mu1, Ce: Ce, sH: sH,
+    zoneVent: zoneVent, vent: v, isole: isole, cMax: cMax, cMin: cMin,
+    Wp: Math.max(0, Wp), Ws: Math.min(0, Ws), Q: 0,
+    dureeNeige: surMille ? "moyen" : "court", psi0S: surMille ? 0.7 : 0.5, psi2S: surMille ? 0.2 : 0,
+    notes: notes,
   };
-  const compression = (N, L) => {
-    let d = null;
-    for (const cl of ["C18", "C24", "C30"]) { d = dimensionnerPoteau(N, L, cl); if (d) break; }
-    return d;
+}
+
+// ---------- Les elements du generateur ----------
+const ELEMENTS_GEN = [
+  { id: "Chevron", label: "Chevron", type: "rampant", longueur: 4.5, entraxe: null, appui: 100, libelleEntraxe: "Entraxe des chevrons" },
+  { id: "Panne", label: "Panne", type: "horizontal", longueur: 4, entraxe: 1.5, appui: 140, libelleEntraxe: "Largeur chargée" },
+  { id: "Panne faitiere", label: "Panne faîtière", type: "horizontal", longueur: 4, entraxe: 1.5, appui: 140, libelleEntraxe: "Largeur chargée" },
+  { id: "Sabliere", label: "Sablière", type: "horizontal", longueur: 4, entraxe: 1.0, appui: 150, libelleEntraxe: "Largeur chargée" },
+  { id: "Arbaletrier", label: "Arbalétrier", type: "rampant", longueur: 4.5, entraxe: 4, appui: 140, appuis: 2, libelleEntraxe: "Entraxe des fermes" },
+  { id: "Entrait", label: "Entrait", type: "horizontal", longueur: 6, entraxe: 4, appui: 150, libelleEntraxe: "Entraxe des fermes", note: "Modèle du moteur DEVIA : l'entrait est calculé comme une poutre qui porte la toiture. Un entrait de ferme travaille surtout en traction : à valider." },
+  { id: "Solive", label: "Solive de plancher", type: "plancher", longueur: 4, entraxe: 0.5, appui: 100, libelleEntraxe: "Entraxe des solives" },
+  { id: "Poutre porteuse", label: "Poutre porteuse de plancher", type: "plancher", longueur: 4, entraxe: 2.5, appui: 150, libelleEntraxe: "Largeur chargée" },
+  { id: "Poteau", label: "Poteau", type: "poteau", longueur: 2.8 },
+  { id: "Contrefiche", label: "Contrefiche", type: "effort", longueur: 1.5, inclinaison: 45 },
+  { id: "Lien", label: "Lien", type: "effort", longueur: 1.0, inclinaison: 45 },
+];
+const elementGEN = (id) => ELEMENTS_GEN.find((x) => x.id === id) || ELEMENTS_GEN[0];
+const nombreCH = (s) => { const v = parseFloat(String(s === undefined || s === null ? "" : s).replace(",", ".")); return Number.isFinite(v) ? v : NaN; };
+
+// Valeurs de depart d un element, a partir du chantier.
+function elementDepart(id, chantier) {
+  const e = elementGEN(id);
+  const c = { ...CHANTIER_DEFAUT, ...(chantier || {}) };
+  return {
+    cat: e.id, longueur: String(e.longueur), pente: String(c.pente), appuis: e.appuis ? String(e.appuis) : "",
+    travees: "1", entraxe: String(e.entraxe === null ? (CHEVRON_ENTRAXE[c.couverture] || 0.5) : (e.entraxe || "")),
+    appui: String(e.appui || 100), surface: "12", effort: "", inclinaison: String(e.inclinaison || 45), quantite: "1",
   };
-  // Section relevee au plancher metier : son taux est recalcule, celui de la petite ne vaut plus.
-  const releverCarre = (N, L) => {
-    const s0 = plancherMetier(res.mini);
-    if (res.releve && s0.b === s0.h) {
-      const v2 = ec5VerifCompressionCarre(N, L, s0.b);
-      if (v2) { res.hyp.lambda = v2.lambda; res.hyp.kc = v2.kc; return { b: v2.cote, h: v2.cote, classe: v2.classe, tauxMax: v2.taux }; }
-    }
-    return s0;
-  };
-  if (cat.modele === "flexion") {
-    if ((v.portee > 0) === false || (v.entraxe > 0) === false) { res.manque = "Indique la portée et " + cat.libelleEntraxe.toLowerCase() + "."; return res; }
-    const charge = {
-      portee: v.portee, entraxe: v.entraxe,
-      G: plancher ? (EC5_PLANCHER_REV + EC5_POIDS_CHARPENTE) : ch.G,
-      Q: plancher ? EC5_PLANCHER_Q : ch.Q,
-      S: plancher ? 0 : ch.S,
-      classeService: 2, typeBatiment: plancher ? "plancher" : "courant",
-      dureeVariable: plancher ? "moyen" : "court", altitude: v.altitude || 0, console: false,
+}
+
+// Geometrie lue dans les champs : portee de calcul, travees, inclinaison de la piece.
+function geometrieElement(el) {
+  const e = elementGEN(el.cat);
+  const L = nombreCH(el.longueur);
+  const g = { L: L, n: 1, portee: L, beta: 0, appui: nombreCH(el.appui) || 100, e: nombreCH(el.entraxe), ok: L > 0 };
+  if (e.type === "rampant") {
+    const nApp = Math.round(nombreCH(el.appuis));
+    g.n = (nApp >= 2) ? nApp - 1 : Math.max(1, Math.ceil(L / 2.2));
+    g.beta = Math.max(0, Math.min(75, nombreCH(el.pente) || 0));
+  } else if (e.type === "horizontal" || e.type === "plancher") {
+    g.n = Math.max(1, Math.round(nombreCH(el.travees) || 1));
+  } else if (e.type === "poteau") {
+    g.beta = 90;
+  } else {
+    g.beta = Math.max(0, Math.min(90, nombreCH(el.inclinaison) || 0));
+  }
+  g.portee = L / g.n;
+  if ((e.type === "poteau" || e.type === "effort") === false && (g.e > 0) === false) g.ok = false;
+  return g;
+}
+
+// Charges lineiques perpendiculaires a la piece (kN/m), et ce qui les donne.
+// ch = charges du chantier (ou modifiees) : { G, sH, Q, Wp, Ws } en kN/m2.
+function chargesLineiques(el, geo, ch, penteToit) {
+  const e = elementGEN(el.cat);
+  const lg = geo.e;
+  if (e.type === "plancher") {
+    return { type: e.type, g: ch.G * lg, s: 0, q: ch.Q * lg, wp: 0, ws: 0, gPar: 0, sPar: 0 };
+  }
+  if (e.type === "rampant") {
+    const ca = Math.cos(geo.beta * Math.PI / 180), sa = Math.sin(geo.beta * Math.PI / 180);
+    return {
+      type: e.type, g: ch.G * lg * ca, s: ch.sH * ca * ca * lg, q: ch.Q * lg * ca, wp: ch.Wp * lg, ws: ch.Ws * lg,
+      gPar: ch.G * lg * sa, sPar: ch.sH * ca * sa * lg,
     };
-    const reg = (dS > 0) ? (SECTIONS_REGIONALES_MONTAGNE[cat.id] || null) : null;
-    const dim = dimensionnerPiece(cat.id, charge, reg);
-    res.hyp = { G: charge.G, Q: charge.Q, S: charge.S, portee: v.portee, entraxe: v.entraxe, plancher };
-    if (dim === null) { res.manque = "Aucune section du catalogue ne passe sur cette portée : réduis la portée ou " + cat.libelleEntraxe.toLowerCase() + "."; return res; }
-    res.mini = dim.mini;
-    res.sec = plancherMetier(dim.conseillee);
-    if (res.releve) res.sec.tauxMax = ec5VerifierFlexion({ ...charge, b: res.sec.b, h: res.sec.h, classe: res.sec.classe }).tauxMax;
-    return res;
   }
-  if (cat.modele === "poteau") {
-    if ((v.surface > 0) === false) { res.manque = "Indique la surface de toiture reprise par le poteau."; return res; }
-    const N = ec5ChargePoteau(v.surface, 1, ch.G, ch.S, 1);
-    const d = compression(N, v.longueur);
-    res.hyp = { G: ch.G, S: ch.S, N: N, surface: v.surface };
-    if (d === null) { res.manque = "Aucune section carrée du catalogue ne passe (jusqu'à 250 x 250)."; return res; }
-    res.hyp.lambda = d.lambda; res.hyp.kc = d.kc;
-    res.mini = { b: d.cote, h: d.cote, classe: d.classe, tauxMax: d.taux };
-    res.sec = releverCarre(N, v.longueur);
-    return res;
+  const caT = Math.cos((penteToit || 0) * Math.PI / 180);
+  return { type: e.type, g: ch.G * lg, s: ch.sH * caT * lg, q: ch.Q * lg, wp: ch.Wp * lg * caT, ws: ch.Ws * lg * caT, gPar: 0, sPar: 0 };
+}
+
+// Combinaisons ELU (EN 1990, 6.10). q en kN/m, perpendiculaire a la piece (negatif = soulevement).
+function combinaisonsELU(lin, ch) {
+  const c = [{ nom: "1,35 G", q: 1.35 * lin.g, duree: "permanent" }];
+  if (lin.type === "plancher") {
+    if (lin.q > 0) c.push({ nom: "1,35 G + 1,5 Q", q: 1.35 * lin.g + 1.5 * lin.q, duree: "moyen" });
+    return c;
   }
-  // effort : lien, contrefiche. Compression + flambement (k = 1, longueur reelle), comme la
-  // contrefiche du moteur. L effort vient du charpentier : DEVIA n a pas encore de modele
-  // de contreventement pour le trouver seul.
-  if ((v.effort > 0) === false) {
-    res.manque = "Section non calculée : indique l'effort de compression dans la pièce (kN). DEVIA n'a pas encore de modèle de contreventement pour le trouver seul.";
-    return res;
+  if (lin.s > 0) c.push({ nom: "1,35 G + 1,5 S", q: 1.35 * lin.g + 1.5 * lin.s, duree: ch.dureeNeige || "court" });
+  if (lin.s > 0 && lin.wp > 0) c.push({ nom: "1,35 G + 1,5 S + 0,9 W", q: 1.35 * lin.g + 1.5 * lin.s + 0.9 * lin.wp, duree: "instant" });
+  if (lin.wp > 0) {
+    const p0 = ch.psi0S || 0.5;
+    c.push({ nom: "1,35 G + 1,5 W + " + String(Math.round(150 * p0) / 100).replace(".", ",") + " S", q: 1.35 * lin.g + 1.5 * lin.wp + 1.5 * p0 * lin.s, duree: "instant" });
   }
-  const N = v.effort * 1000;
-  const d = compression(N, v.longueur);
-  res.hyp = { N: N, lambda: d ? d.lambda : null, kc: d ? d.kc : null };
-  if (d === null) { res.manque = "Aucune section carrée du catalogue ne passe (jusqu'à 250 x 250)."; return res; }
-  res.mini = { b: d.cote, h: d.cote, classe: d.classe, tauxMax: d.taux };
-  res.sec = releverCarre(N, v.longueur);
+  if (lin.ws < 0) c.push({ nom: "G + 1,5 W (soulèvement)", q: lin.g + 1.5 * lin.ws, duree: "instant", soulevement: true });
+  if (lin.q > 0) c.push({ nom: "1,35 G + 1,5 Q", q: 1.35 * lin.g + 1.5 * lin.q, duree: "court" });
+  return c;
+}
+
+// Les verifications d une section (b x h en mm, classe C18 / C24 / C30).
+function verifierElementEC5(lin, geo, ch, b, h, classe, cs, usage) {
+  const mat = EC5_BOIS[classe];
+  const L = geo.portee;
+  const Lmm = L * 1000;
+  const Wm = b * h * h / 6, I = b * h * h * h / 12;
+  const continu = geo.n >= 2;
+  const kV = continu ? 0.625 : 0.5, kR = continu ? 1.25 : 0.5;
+  const lef = (geo.appui || 100) + 30;
+  const kmodDe = (d) => (EC5_KMOD[cs] || EC5_KMOD[2])[d] || 0.8;
+  const combos = combinaisonsELU(lin, ch).map((co) => {
+    const kmod = kmodDe(co.duree);
+    const qa = Math.abs(co.q);
+    const M = qa * L * L / 8;
+    const sigma = M * 1e6 / Wm, fmd = kmod * mat.fmk / EC5_GAMMA_M;
+    const V = qa * L * kV;
+    const tau = 1.5 * V * 1000 / (EC5_KCR * b * h), fvd = kmod * EC5_FVK[classe] / EC5_GAMMA_M;
+    const R = qa * L * kR;
+    const sc90 = R * 1000 / (b * lef), fc90d = kmod * EC5_FC90K[classe] / EC5_GAMMA_M;
+    return {
+      ...co, kmod: kmod, M: M, V: V, R: R,
+      flexion: { s: sigma, f: fmd, t: 100 * sigma / fmd },
+      cisaillement: { s: tau, f: fvd, t: 100 * tau / fvd },
+      appui: co.soulevement ? null : { s: sc90, f: EC5_KC90 * fc90d, t: 100 * sc90 / (EC5_KC90 * fc90d) },
+    };
+  });
+  const pire = (cle) => {
+    let best = null;
+    combos.forEach((co) => { const v = co[cle]; if (v && (best === null || v.t > best.t)) best = { ...v, combo: co.nom, kmod: co.kmod, M: co.M, V: co.V, R: co.R }; });
+    return best;
+  };
+  const wDe = (q) => 5 * q * Math.pow(Lmm, 4) / (384 * mat.E * I);
+  const kdef = EC5_KDEF[cs] || 0.8;
+  const adm = EC5_FLECHE_ADM[usage] || EC5_FLECHE_ADM.courant;
+  const psi2Q = (lin.type === "plancher") ? 0.3 : 0;
+  const wG = wDe(lin.g), wS = wDe(lin.s), wQ = wDe(lin.q), wW = wDe(lin.wp);
+  const wInst = Math.max(wS, wQ, wW);
+  const wFin = wG * (1 + kdef) + Math.max(wS * (1 + (ch.psi2S || 0) * kdef), wQ * (1 + psi2Q * kdef), wW);
+  const fleche = {
+    inst: wInst, instLim: Lmm / adm.winst, instDiv: adm.winst, tInst: 100 * wInst / (Lmm / adm.winst),
+    fin: wFin, finLim: Lmm / adm.wnetfin, finDiv: adm.wnetfin, tFin: 100 * wFin / (Lmm / adm.wnetfin), kdef: kdef,
+  };
+  const souleve = combos.filter((co) => co.soulevement && co.q < 0);
+  const arrachement = souleve.length > 0 ? Math.abs(souleve[0].q) * L * kR : 0;
+  const res = {
+    combos: combos, flexion: pire("flexion"), cisaillement: pire("cisaillement"), appui: pire("appui"),
+    fleche: fleche, arrachement: arrachement, b: b, h: h, classe: classe,
+  };
+  res.tauxMax = Math.max(res.flexion.t, res.cisaillement.t, res.appui ? res.appui.t : 0, fleche.tInst, fleche.tFin);
   return res;
 }
 
-function GenerateurElements({ t, cardStyle, btnPrimary, btnSecondary, lieuProjet, projetVIA, entete }) {
-  const [catId, setCatId] = useState("Poteau");
-  const [menu, setMenu] = useState(false);
-  const cat = GEN_CATEGORIES.find((c) => c.id === catId) || GEN_CATEGORIES[0];
-  const valeursDepart = (c) => ({
-    longueur: String(c.longueur), portee: String(c.portee || c.longueur), inclinaison: String(c.inclinaison),
-    entraxe: String(c.entraxe || ""), surface: "12", effort: "",
+// La section : meme regle que le moteur (la plus proche de 70 % parmi celles qui passent),
+// section habituelle de montagne si elle passe, puis plancher metier.
+function dimensionnerElementEC5(el, lin, geo, ch, cs, usage, dS) {
+  const e = elementGEN(el.cat);
+  const wTab = EC5_LARGEUR_MINI[e.id];
+  const wMini = (wTab === undefined) ? EC5_LARGEUR_MINI.Defaut : (wTab === 0 ? 60 : wTab);
+  const cands = [];
+  ["C18", "C24", "C30"].forEach((classe) => {
+    EC5_SECTIONS.forEach((s) => {
+      const b = s[0], h = s[1];
+      if (b < wMini || h / b > EC5_RATIO_MAX || h <= b) return;
+      const r = verifierElementEC5(lin, geo, ch, b, h, classe, cs, usage);
+      if (r.tauxMax <= 100) cands.push(r);
+    });
   });
-  const [champs, setChamps] = useState(() => valeursDepart(GEN_CATEGORIES[0]));
-  const [essence, setEssence] = useState((projetVIA && projetVIA.essence) || "sapin");
-  const [couverture, setCouverture] = useState((projetVIA && projetVIA.couverture) || "tuile_terre");
-  const [pente, setPente] = useState(String((projetVIA && projetVIA.pente) || 35));
-  const [lieu, setLieu] = useState(lieuProjet || null);
-  const [commune, setCommune] = useState(lieuProjet ? lieuProjet.commune : "");
-  const [cherche, setCherche] = useState(false);
-  const [copie, setCopie] = useState(false);
-  const menuRef = useRef(null);
+  if (cands.length === 0) return null;
+  const rang = { C18: 0, C24: 1, C30: 2 };
+  const mini = cands.slice().sort((a, b) => (a.b * a.h - b.b * b.h) || (rang[a.classe] - rang[b.classe]))[0];
+  let cons = cands.slice().sort((a, b) => Math.abs(a.tauxMax - 70) - Math.abs(b.tauxMax - 70))[0];
+  const reg = (dS > 0) ? (SECTIONS_REGIONALES_MONTAGNE[e.id] || null) : null;
+  let regionale = false;
+  if (reg) {
+    for (const classe of ["C18", "C24", "C30"]) {
+      const r = verifierElementEC5(lin, geo, ch, reg[0], reg[1], classe, cs, usage);
+      if (r.tauxMax <= 100) { cons = r; regionale = true; break; }
+    }
+  }
+  const pm = PLANCHER_METIER[e.id];
+  let releve = false;
+  if (pm && (cons.b < pm[0] || cons.h < pm[1])) {
+    // Section relevee : la classe la plus courante qui passe a cette section-la.
+    const bR = Math.max(cons.b, pm[0]), hR = Math.max(cons.h, pm[1]);
+    let r2 = null;
+    for (const classe of ["C18", "C24", "C30"]) {
+      r2 = verifierElementEC5(lin, geo, ch, bR, hR, classe, cs, usage);
+      if (r2.tauxMax <= 100) break;
+    }
+    cons = r2;
+    releve = true;
+  }
+  return { mini: mini, conseillee: cons, releve: releve, regionale: regionale, minimum: pm || null };
+}
 
-  const choisir = (c) => {
-    setCatId(c.id);
-    const d = valeursDepart(c);
-    if (c.suitPente) d.inclinaison = String(nombreGEN(pente) || c.inclinaison);
-    setChamps(d);
-    setMenu(false);
-  };
-  useEffect(() => {
-    if (menu && menuRef.current) { const b = menuRef.current.querySelector("button"); if (b) b.focus(); }
-  }, [menu]);
+// Pieces comprimees : poteau (charge du toit qu il porte), lien et contrefiche (effort donne).
+function calculerCompressionEC5(el, geo, ch, cs) {
+  const e = elementGEN(el.cat);
+  const res = { N: 0, detail: "", sec: null, mini: null, releve: false, ecrasement: null, manque: "" };
+  if ((geo.L > 0) === false) { res.manque = "Indique la longueur de la pièce."; return res; }
+  if (e.type === "poteau") {
+    const A = nombreCH(el.surface);
+    if ((A > 0) === false) { res.manque = "Indique la surface de toit reprise par le poteau (en plan)."; return res; }
+    const ca = Math.cos((ch.pente || 0) * Math.PI / 180) || 1;
+    const qd = 1.35 * ch.G / ca + 1.5 * ch.sH;
+    res.N = qd * A;
+    res.detail = "N = (1,35 G / cos α + 1,5 S) × " + String(A).replace(".", ",") + " m²";
+  } else {
+    const F = nombreCH(el.effort);
+    if ((F > 0) === false) { res.manque = "Section non calculée : indique l'effort de compression dans la pièce (kN, ELU). DEVIA n'a pas encore de modèle de contreventement pour le trouver seul."; return res; }
+    res.N = F;
+    res.detail = "N donné : " + String(F).replace(".", ",") + " kN (ELU)";
+  }
+  let d = null;
+  for (const cl of ["C18", "C24", "C30"]) { d = dimensionnerPoteau(res.N * 1000, geo.L, cl); if (d) break; }
+  if (d === null) { res.manque = "Aucune section carrée du catalogue ne passe (jusqu'à 250 × 250)."; return res; }
+  res.mini = { b: d.cote, h: d.cote, classe: d.classe, t: d.taux, lambda: d.lambda, kc: d.kc };
+  res.sec = res.mini;
+  const pm = PLANCHER_METIER[e.id];
+  if (pm && d.cote < Math.max(pm[0], pm[1])) {
+    const v2 = ec5VerifCompressionCarre(res.N * 1000, geo.L, Math.max(pm[0], pm[1]));
+    if (v2) { res.sec = { b: v2.cote, h: v2.cote, classe: v2.classe, t: v2.taux, lambda: v2.lambda, kc: v2.kc }; res.releve = true; }
+  }
+  if (e.type === "poteau") {
+    // Ecrasement de la piece qui recoit le poteau (sabliere, semelle) : compression transversale.
+    const kmod = (EC5_KMOD[cs] || EC5_KMOD[2])[ch.dureeNeige || "court"];
+    const a = res.sec.b;
+    const s = res.N * 1000 / (a * a), f = EC5_KC90 * kmod * EC5_FC90K[res.sec.classe] / EC5_GAMMA_M;
+    res.ecrasement = { s: s, f: f, t: 100 * s / f, kmod: kmod };
+  }
+  return res;
+}
 
-  const localiser = async () => {
-    if (commune.trim() === "" || cherche) return;
-    setCherche(true);
-    const l = await localiserCommune(commune);
-    setCherche(false);
-    if (l) { setLieu(l); setCommune(l.commune); }
-  };
-  const zone = lieu ? getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "") : null;
-  const v = {
-    longueur: nombreGEN(champs.longueur), portee: nombreGEN(champs.portee), inclinaison: cat.modele === "poteau" ? 90 : nombreGEN(champs.inclinaison),
-    entraxe: nombreGEN(champs.entraxe), surface: nombreGEN(champs.surface), effort: nombreGEN(champs.effort),
-    couverture: couverture, pente: nombreGEN(pente) || 35, altitude: lieu ? lieu.altitude : 0,
-  };
-  let r = null;
-  try { r = calculerElementGEN(cat, v, zone); } catch (e) { r = { sec: null, manque: "Calcul impossible avec ces valeurs." }; }
-  const inclin = Number.isFinite(v.inclinaison) ? Math.max(0, Math.min(90, v.inclinaison)) : 0;
-  const fmt = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
-  const rad = inclin * Math.PI / 180;
-  const L = v.longueur > 0 ? v.longueur : 0;
+// ============================================================
+// MODE STANDARD (10/12) : fiche chantier, generateur + calcul, pieces finies.
+// ============================================================
+const fmtCH = (n, d) => Number(n).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const COULEURS_CHARGES = () => ({
+  G: cl("#cbd5e1", "#475569"), S: cl("#60a5fa", "#2563eb"), Wp: cl("#2dd4bf", "#0f766e"), Ws: cl("#f87171", "#dc2626"), Q: cl("#c4b5fd", "#7c3aed"),
+});
 
-  // Une piece seule, posee a l origine, avec son inclinaison : prete pour l IFC.
-  const pieceIFC = () => {
-    if (r === null || r.sec === null || (L > 0) === false) return null;
-    const b = r.sec.b / 1000, h = r.sec.h / 1000;
-    return [{
-      matiere: "bois", nom: cat.id, section: [Math.max(b, h) * 1000, Math.min(b, h) * 1000], longueur: L, volume: L * b * h,
-      dimsBrutes: [L, h, b], pos: [(L / 2) * Math.cos(rad), (L / 2) * Math.sin(rad), 0], rot: [0, 0, rad], quat: null,
-    }];
-  };
-  const texteCotes = () => {
-    const l = [cat.label + " · DEVIA"];
-    if (r && r.sec) l.push("Section : " + r.sec.b + " x " + r.sec.h + " mm (largeur x hauteur), " + r.sec.classe + ", Eurocode 5, à valider");
-    l.push("Longueur : " + fmt(L, 2) + " m");
-    if ((cat.modele === "poteau") === false) l.push("Inclinaison : " + fmt(inclin, 1) + "°");
-    if (inclin > 0 && inclin < 90) l.push("Projection horizontale : " + fmt(L * Math.cos(rad), 3) + " m · hauteur : " + fmt(L * Math.sin(rad), 3) + " m");
-    l.push("Essence : " + (GEN_ESSENCES[essence] || essence));
-    if (lieu) l.push("Charges : " + lieu.commune + (zone ? ", neige zone " + zone.neige + ", sk " + fmt(zone.skAltitude, 2) + " kN/m²" : ""));
-    return l.join("\n");
-  };
-  const copier = async () => {
-    const ok = await copierTexteVIA(texteCotes());
-    if (ok) { setCopie(true); setTimeout(() => setCopie(false), 2000); }
-  };
-  const exporter = () => {
-    const m = pieceIFC();
-    if (m === null) return;
-    telechargerIFCVIA(m, { essence: essence, type_projet: "element" }, "devia_" + slugVIA(cat.label) + ".ifc");
-  };
+// Calcul complet d un element : geometrie, charges retenues, lineiques, section.
+function elementCalcule(el, chantier, lieu, modif) {
+  const e = elementGEN(el.cat);
+  const base = chargesChantier(chantier, lieu);
+  const geo = geometrieElement(el);
+  const cs = Number((chantier && chantier.classeService) || 2);
+  const usage = (e.type === "plancher") ? "plancher" : ((chantier && chantier.usage) || "courant");
+  let ch = { ...base };
+  if (e.type === "plancher") ch = { ...ch, G: EC5_PLANCHER_REV + EC5_POIDS_CHARPENTE, Q: EC5_PLANCHER_Q, sH: 0, Wp: 0, Ws: 0 };
+  if (modif) ch = { ...ch, ...modif };
+  const r = { e: e, base: base, ch: ch, geo: geo, cs: cs, usage: usage, lin: null, dim: null, comp: null, manque: "" };
+  if (e.type === "poteau" || e.type === "effort") {
+    r.comp = calculerCompressionEC5(el, geo, ch, cs);
+    r.manque = r.comp.manque;
+    return r;
+  }
+  if (geo.ok === false) { r.manque = "Indique la longueur et " + e.libelleEntraxe.toLowerCase() + "."; return r; }
+  r.lin = chargesLineiques(el, geo, ch, base.pente);
+  r.dim = dimensionnerElementEC5(el, r.lin, geo, ch, cs, usage, base.dS);
+  if (r.dim === null) r.manque = "Aucune section du catalogue ne passe toutes les vérifications : réduis la portée (plus d'appuis) ou l'entraxe.";
+  return r;
+}
 
-  const lbl = { display: "block", fontSize: 12, color: t.textMuted, marginBottom: 4 };
-  const inp = { width: "100%", boxSizing: "border-box", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 6, padding: "9px 10px", color: t.textPrimary, fontSize: 14, fontFamily: "inherit" };
-  const champ = (cle, libelle, unite, aide) => (
-    <label style={{ display: "block", minWidth: 0 }}>
-      <span style={lbl}>{libelle}{unite ? " (" + unite + ")" : ""}</span>
-      <input type="text" inputMode="decimal" value={champs[cle]} onChange={(e) => { const x = e.target.value; setChamps((p) => ({ ...p, [cle]: x })); }} style={inp} />
-      {aide ? <span style={{ display: "block", fontSize: 11.5, color: t.textMuted, marginTop: 4, lineHeight: 1.4 }}>{aide}</span> : null}
-    </label>
-  );
-  const titreBloc = (txt) => <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "4px 0 10px" }}>{txt}</div>;
-
-  // Epure : la piece vue de cote, a l echelle de la carte.
-  const epure = (() => {
-    const W = 320, H = 180, m = 34;
-    const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
-    const Lpx = Math.min(c > 0.001 ? (W - 2 * m) / c : 1e6, s > 0.001 ? (H - 2 * m) / s : 1e6);
-    const dx = Lpx * Math.cos(rad), dy = Lpx * Math.sin(rad);
-    const x0 = (W - dx) / 2, y0 = (H + dy) / 2, x1 = x0 + dx, y1 = y0 - dy;
-    const ep = r && r.sec ? Math.max(8, Math.min(22, r.sec.h / 12)) : 10;
-    const ambre = cl("#fbbf24", "#d97706");
-    const nx = -Math.sin(rad), ny = -Math.cos(rad); // normale vers le haut de la piece
-    const xm = (x0 + x1) / 2 + nx * (ep / 2 + 14), ym = (y0 + y1) / 2 + ny * (ep / 2 + 14);
-    const ra = 34;
+// Schema des charges : la piece, ses appuis, et chaque charge avec sa direction.
+// Charges verticales empilees au-dessus de la piece (G au plus pres, puis S, puis Q),
+// vent perpendiculaire : en pression au-dessus, en soulevement en pointille dessous.
+function SchemaCharges({ t, r }) {
+  const W = 560, H = 250;
+  const coul = COULEURS_CHARGES();
+  const rad = r.geo.beta * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const haut = 92, bas = 36, mx = 50;
+  const Lpx = Math.min((W - 2 * mx) / Math.max(c, 0.2), (H - 34 - haut - bas) / Math.max(s, 0.001));
+  const x0 = (W - Lpx * c) / 2, y0 = H - bas - ((H - 34 - haut - bas) - Lpx * s) / 2;
+  const x1 = x0 + Lpx * c, y1 = y0 - Lpx * s;
+  const nx = -s, ny = -c;
+  const lin = r.lin;
+  const fleche = (xa, ya, xb, yb, col, pointille, key) => {
+    const ang = Math.atan2(yb - ya, xb - xa);
+    const p1 = [xb - 6 * Math.cos(ang - 0.45), yb - 6 * Math.sin(ang - 0.45)];
+    const p2 = [xb - 6 * Math.cos(ang + 0.45), yb - 6 * Math.sin(ang + 0.45)];
     return (
-      <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Épure : " + cat.label + ", longueur " + fmt(L, 2) + " m, inclinaison " + fmt(inclin, 0) + " degrés"} style={{ width: "100%", height: "auto", display: "block" }}>
-        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("rgba(251, 191, 36, 0.35)", "#fde68a")} strokeWidth={ep} />
-        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={ambre} strokeWidth={1.5} />
-        {inclin > 0.5 && inclin < 89.5 ? (
-          <g>
-            <line x1={x0} y1={y0} x2={x0 + ra + 26} y2={y0} stroke={t.textMuted} strokeWidth={1} strokeDasharray="4 3" />
-            <path d={"M " + (x0 + ra) + " " + y0 + " A " + ra + " " + ra + " 0 0 0 " + (x0 + ra * Math.cos(rad)) + " " + (y0 - ra * Math.sin(rad))} fill="none" stroke={t.textMuted} strokeWidth={1} />
-            <text x={x0 + ra + 6} y={y0 - 6} fontSize="11" fill={t.textMuted}>{fmt(inclin, 0) + "°"}</text>
-          </g>
-        ) : null}
-        <text x={xm} y={ym} fontSize="12" fontWeight="600" fill={t.textPrimary} textAnchor={nx < -0.3 ? "end" : (nx > 0.3 ? "start" : "middle")} dominantBaseline="middle">{fmt(L, 2) + " m"}</text>
-      </svg>
+      <g key={key}>
+        <line x1={xa} y1={ya} x2={xb} y2={yb} stroke={col} strokeWidth={1.5} strokeDasharray={pointille ? "3 2" : undefined} />
+        <path d={"M " + p1[0] + " " + p1[1] + " L " + xb + " " + yb + " L " + p2[0] + " " + p2[1]} fill="none" stroke={col} strokeWidth={1.5} />
+      </g>
     );
-  })();
-
-  const ligneHyp = (() => {
-    if (r === null || r.hyp === undefined) return "";
-    const h = r.hyp;
-    if (cat.modele === "flexion" && (h.G === undefined) === false) {
-      return "Poutre sur 2 appuis, portée " + fmt(h.portee, 2) + " m, " + cat.libelleEntraxe.toLowerCase() + " " + fmt(h.entraxe, 2) + " m · G " + fmt(h.G, 2) + (h.plancher ? " · Q " + fmt(h.Q, 2) : " · S " + fmt(h.S, 2)) + " kN/m²" + (h.plancher ? " (plancher habitation)" : " (neige selon le rampant)");
-    }
-    if ((h.N === undefined) === false) {
-      return "N = " + fmt(h.N / 1000, 1) + " kN" + (cat.modele === "poteau" ? " (" + fmt(h.surface, 1) + " m² de toiture, marge 1,2)" : " (effort donné)") + (h.lambda ? " · flambement k = 1 sur " + fmt(L, 2) + " m, λ " + fmt(h.lambda, 0) + ", kc " + fmt(h.kc, 2) : "");
-    }
-    return "";
-  })();
-
+  };
+  const surPiece = (k) => [x0 + (x1 - x0) * k + nx * 6, y0 + (y1 - y0) * k + ny * 6];
+  const vert = [];
+  if (lin.g > 0) vert.push({ k: "G", v: (lin.type === "rampant") ? Math.hypot(lin.g, lin.gPar) : lin.g, col: coul.G });
+  if (lin.s > 0) vert.push({ k: "S", v: (lin.type === "rampant") ? Math.hypot(lin.s, lin.sPar) : lin.s, col: coul.S });
+  if (lin.q > 0) vert.push({ k: "Q", v: lin.q, col: coul.Q });
+  const posV = [0.1, 0.3, 0.5, 0.7, 0.9], posW = [0.2, 0.4, 0.6, 0.8];
+  const dessins = [];
+  vert.forEach((b, i) => {
+    posV.forEach((k, j) => {
+      const p = surPiece(k);
+      const yb = p[1] - i * 26, ya = yb - 20;
+      dessins.push(fleche(p[0], ya, p[0], yb, b.col, false, b.k + j));
+    });
+  });
+  if (lin.wp > 0) posW.forEach((k, j) => { const p = surPiece(k); dessins.push(fleche(p[0] + nx * 26, p[1] + ny * 26, p[0] + nx * 2, p[1] + ny * 2, coul.Wp, false, "wp" + j)); });
+  if (lin.ws < 0) posW.forEach((k, j) => { const p = [x0 + (x1 - x0) * k - nx * 8, y0 + (y1 - y0) * k - ny * 8]; dessins.push(fleche(p[0], p[1], p[0] - nx * 24, p[1] - ny * 24, coul.Ws, true, "ws" + j)); });
+  const legende = vert.map((b) => ({ txt: b.k + " " + fmtCH(b.v, 2) + " kN/m, vertical", col: b.col }));
+  if (lin.wp > 0) legende.push({ txt: "W pression " + fmtCH(lin.wp, 2) + " kN/m ⊥", col: coul.Wp });
+  if (lin.ws < 0) legende.push({ txt: "W soulèvement " + fmtCH(Math.abs(lin.ws), 2) + " kN/m ⊥", col: coul.Ws });
+  const appuis = [];
+  for (let i = 0; i <= r.geo.n; i++) {
+    const k = i / r.geo.n;
+    const ax = x0 + (x1 - x0) * k, ay = y0 + (y1 - y0) * k + 5;
+    appuis.push(<path key={"a" + i} d={"M " + ax + " " + ay + " l -7 12 l 14 0 z"} fill="none" stroke={t.textMuted} strokeWidth={1.2} />);
+  }
   return (
-    <div>
-      {entete}
-      <div style={{ ...cardStyle, padding: 0, marginBottom: 0, overflow: "visible" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid " + t.cardBorder, position: "relative" }}>
-          <button type="button" onClick={() => setMenu(menu === false)} aria-label="Catégories d'éléments" aria-expanded={menu} aria-haspopup="true"
-            style={{ ...btnSecondary, width: 38, height: 38, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          </button>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Générateur d'éléments</div>
-            <div style={{ fontSize: 17, fontWeight: 700, color: t.textPrimary }}>{cat.label}</div>
-          </div>
-          {menu ? (
-            <>
-              <div data-echap="fermer" onClick={() => setMenu(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
-              <div ref={menuRef} role="menu" aria-label="Catégories d'éléments" style={{ position: "absolute", top: 58, left: 12, zIndex: 41, width: 260, maxHeight: 420, overflowY: "auto", background: t.cardBg || t.bgRoot, border: "1px solid " + t.cardBorder, borderRadius: 8, boxShadow: "0 12px 32px rgba(15, 23, 42, 0.25)", padding: 6 }}>
-                {GEN_CATEGORIES.map((c) => (
-                  <button key={c.id} type="button" role="menuitem" onClick={() => choisir(c)}
-                    style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 10px", borderRadius: 6, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 14,
-                      background: c.id === catId ? cl("rgba(245, 158, 11, 0.15)", "#fef3c7") : "transparent", color: c.id === catId ? cl("#fbbf24", "#92400e") : t.textPrimary, fontWeight: c.id === catId ? 600 : 400 }}>
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-        </div>
-
-        <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.1fr)", gap: 0 }}>
-          <div style={{ padding: 16, borderRight: "1px solid " + t.cardBorder, display: "flex", flexDirection: "column", gap: 12 }}>
-            {titreBloc("La pièce")}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-              {champ("longueur", "Longueur", "m")}
-              {cat.modele === "poteau" ? null : champ("inclinaison", "Inclinaison", "°", "0 = horizontale")}
-              {cat.modele === "flexion" ? champ("portee", "Portée entre appuis", "m", "Le calcul se fait sur cette portée.") : null}
-              {cat.modele === "flexion" ? champ("entraxe", cat.libelleEntraxe, "m") : null}
-              {cat.modele === "poteau" ? champ("surface", "Surface de toiture reprise", "m²", "La part de toit qui descend dans ce poteau.") : null}
-              {cat.modele === "effort" ? champ("effort", "Effort de compression", "kN", "Issu de ton calcul de contreventement.") : null}
-            </div>
-            <label style={{ display: "block" }}>
-              <span style={lbl}>Essence</span>
-              <select value={essence} onChange={(e) => setEssence(e.target.value)} style={inp}>
-                {Object.keys(GEN_ESSENCES).map((k) => <option key={k} value={k}>{GEN_ESSENCES[k]}</option>)}
-              </select>
-            </label>
-            {titreBloc("Les charges")}
-            <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-              <label style={{ display: "block", flex: 1, minWidth: 0 }}>
-                <span style={lbl}>Commune</span>
-                <input type="text" value={commune} onChange={(e) => setCommune(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); localiser(); } }} placeholder="Ex. : Annecy" style={inp} />
-              </label>
-              <button type="button" onClick={localiser} style={{ ...btnSecondary, padding: "9px 12px", fontSize: 13 }}>{cherche ? "…" : "Localiser"}</button>
-            </div>
-            <div style={{ fontSize: 12.5, color: t.textMuted, lineHeight: 1.5 }}>
-              {zone ? (lieu.commune + " · altitude " + lieu.altitude + " m · neige zone " + zone.neige + (zone.inconnue ? " (supposée)" : "") + ", sk " + fmt(zone.skAltitude, 2) + " kN/m²") : "Commune non renseignée : neige par défaut, sk 0,45 kN/m²."}
-            </div>
-            {cat.plancher ? null : (
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                <label style={{ display: "block", minWidth: 0 }}>
-                  <span style={lbl}>Couverture</span>
-                  <select value={couverture} onChange={(e) => setCouverture(e.target.value)} style={inp}>
-                    {Object.keys(GEN_COUVERTURES).map((k) => <option key={k} value={k}>{GEN_COUVERTURES[k]}</option>)}
-                  </select>
-                </label>
-                <label style={{ display: "block", minWidth: 0 }}>
-                  <span style={lbl}>Pente du toit (°)</span>
-                  <input type="text" inputMode="decimal" value={pente} onChange={(e) => setPente(e.target.value)} style={inp} />
-                </label>
-              </div>
-            )}
-          </div>
-
-          <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
-            <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 8 }}>{epure}</div>
-            {r && r.sec ? (
-              <div>
-                <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Section conseillée</div>
-                <div style={{ fontSize: 26, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums", margin: "2px 0" }}>{r.sec.b + " × " + r.sec.h + " mm"}</div>
-                <div style={{ fontSize: 13, color: t.textSecondary }}>{r.sec.classe + " · taux de travail " + fmt(r.sec.tauxMax || 0, 0) + " % · Eurocode 5, à valider"}</div>
-                {r.releve ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 4 }}>{"Relevée au plancher métier de DEVIA (le calcul donnait " + r.mini.b + " × " + r.mini.h + ")."}</div> : null}
-                {r.releve === false && r.mini && (r.mini.b === r.sec.b && r.mini.h === r.sec.h) === false ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 4 }}>{"Mini calculée : " + r.mini.b + " × " + r.mini.h + " " + r.mini.classe + " (taux " + fmt(r.mini.tauxMax || 0, 0) + " %)"}</div> : null}
-              </div>
-            ) : (
-              <div role="status" style={{ fontSize: 13.5, lineHeight: 1.55, color: cl("#fcd34d", "#92400e"), background: cl("rgba(245, 158, 11, 0.08)", "#fffbeb"), border: "1px solid " + cl("rgba(245, 158, 11, 0.3)", "#fde68a"), borderRadius: 8, padding: "10px 12px" }}>
-                {(r && r.manque) || "Section non calculée."}
-              </div>
-            )}
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <div style={{ fontSize: 12.5, color: t.textMuted }}>Longueur<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(L, 2) + " m"}</div></div>
-              <div style={{ fontSize: 12.5, color: t.textMuted }}>Inclinaison<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(inclin, 1) + "°"}</div></div>
-              {inclin > 0 && inclin < 90 ? <div style={{ fontSize: 12.5, color: t.textMuted }}>Projection<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(L * Math.cos(rad), 3) + " m"}</div></div> : null}
-              {inclin > 0 && inclin < 90 ? <div style={{ fontSize: 12.5, color: t.textMuted }}>Hauteur<div style={{ fontSize: 15, fontWeight: 600, color: t.textPrimary }}>{fmt(L * Math.sin(rad), 3) + " m"}</div></div> : null}
-            </div>
-            {ligneHyp ? <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.5 }}>{ligneHyp}</div> : null}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
-              <button type="button" onClick={copier} style={{ ...btnSecondary, padding: "9px 14px", fontSize: 13 }}>{copie ? "Copié" : "Copier les cotes"}</button>
-              <button type="button" onClick={exporter} disabled={pieceIFC() === null} style={{ ...btnPrimary, padding: "9px 14px", fontSize: 13, opacity: pieceIFC() === null ? 0.5 : 1, cursor: pieceIFC() === null ? "not-allowed" : "pointer" }}>Exporter vers Cadwork (IFC)</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Schéma des charges : " + legende.map((x) => x.txt).join(", ")} style={{ width: "100%", height: "auto", display: "block" }}>
+      {legende.map((x, i) => (
+        <g key={"l" + i}>
+          <rect x={12 + (i % 3) * 182} y={8 + Math.floor(i / 3) * 18} width={10} height={10} rx={2} fill={x.col} />
+          <text x={28 + (i % 3) * 182} y={17 + Math.floor(i / 3) * 18} fontSize="11.5" fill={t.textPrimary}>{x.txt}</text>
+        </g>
+      ))}
+      <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("rgba(251, 191, 36, 0.35)", "#fde68a")} strokeWidth={10} />
+      <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("#fbbf24", "#d97706")} strokeWidth={1.5} />
+      {appuis}
+      {dessins}
+      <text x={(x0 + x1) / 2 - nx * 46} y={(y0 + y1) / 2 - ny * 46 + 4} fontSize="11" fill={t.textMuted} textAnchor="middle">{(r.geo.n > 1 ? r.geo.n + " travées de " : "portée ") + fmtCH(r.geo.portee, 2) + " m" + (r.geo.beta > 0 ? " · " + fmtCH(r.geo.beta, 0) + "°" : "")}</text>
+    </svg>
   );
+}
+
+// Moment et deformee de la combinaison qui gouverne (poutre sur appuis, une travee).
+function SchemaFlexion({ t, res }) {
+  const W = 560, H = 120, x0 = 40, x1 = 520, yB = 34;
+  const pts = [], ptsW = [];
+  for (let i = 0; i <= 40; i++) {
+    const u = i / 40;
+    pts.push((x0 + (x1 - x0) * u) + "," + (yB + 62 * 4 * u * (1 - u)));
+    ptsW.push((x0 + (x1 - x0) * u) + "," + (yB + 16 * Math.sin(Math.PI * u)));
+  }
+  return (
+    <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label="Moment fléchissant et déformée" style={{ width: "100%", height: "auto", display: "block" }}>
+      <line x1={x0} y1={yB} x2={x1} y2={yB} stroke={t.textMuted} strokeWidth={1} />
+      <polyline points={pts.join(" ")} fill={cl("rgba(251, 191, 36, 0.12)", "rgba(245, 158, 11, 0.12)")} stroke={cl("#fbbf24", "#d97706")} strokeWidth={1.5} />
+      <polyline points={ptsW.join(" ")} fill="none" stroke={cl("#60a5fa", "#2563eb")} strokeWidth={1.3} strokeDasharray="4 3" />
+      <text x={(x0 + x1) / 2} y={yB + 62 + 16} fontSize="11" fill={t.textPrimary} textAnchor="middle" fontWeight="600">{"M max " + fmtCH(res.flexion.M, 2) + " kN·m"}</text>
+      <text x={x1} y={yB - 8} fontSize="11" fill={cl("#60a5fa", "#2563eb")} textAnchor="end">{"déformée : flèche finale " + fmtCH(res.fleche.fin, 1) + " mm"}</text>
+    </svg>
+  );
+}
+
+// Epure 2D cotee : la piece vue de cote, et sa section.
+function EpurePiece({ t, piece }) {
+  const W = 560, H = 240;
+  const rad = piece.beta * Math.PI / 180;
+  const c = Math.abs(Math.cos(rad)), s = Math.abs(Math.sin(rad));
+  const zone = 360, m = 40;
+  const Lpx = Math.min(c > 0.001 ? (zone - 2 * m) / c : 1e6, s > 0.001 ? (H - 2 * m) / s : 1e6);
+  const ep = Math.max(6, Math.min(26, Lpx * (piece.h / 1000) / Math.max(piece.L, 0.1)));
+  const x0 = (zone - Lpx * Math.cos(rad)) / 2, y0 = (H + Lpx * Math.sin(rad)) / 2;
+  const x1 = x0 + Lpx * Math.cos(rad), y1 = y0 - Lpx * Math.sin(rad);
+  const nx = -Math.sin(rad), ny = -Math.cos(rad);
+  const ambre = cl("#fbbf24", "#d97706");
+  const poly = [[x0, y0], [x1, y1], [x1 + nx * ep, y1 + ny * ep], [x0 + nx * ep, y0 + ny * ep]].map((p) => p[0] + "," + p[1]).join(" ");
+  const sc = Math.min(110 / piece.h, 110 / piece.b) * 0.9;
+  const bw = piece.b * sc, bh = piece.h * sc, sx = 430, sy = (H - bh) / 2;
+  return (
+    <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Épure de la pièce : longueur " + fmtCH(piece.L, 2) + " m, section " + piece.b + " par " + piece.h + " mm"} style={{ width: "100%", height: "auto", display: "block" }}>
+      <polygon points={poly} fill={cl("rgba(251, 191, 36, 0.25)", "#fde68a")} stroke={ambre} strokeWidth={1.5} />
+      <text x={(x0 + x1) / 2 + nx * (ep + 16)} y={(y0 + y1) / 2 + ny * (ep + 16)} fontSize="12" fontWeight="600" fill={t.textPrimary} textAnchor="middle" dominantBaseline="middle">{fmtCH(piece.L, 2) + " m"}</text>
+      {piece.beta > 0.5 && piece.beta < 89.5 ? (
+        <g>
+          <line x1={x0} y1={y0} x2={x0 + 70} y2={y0} stroke={t.textMuted} strokeDasharray="4 3" />
+          <path d={"M " + (x0 + 40) + " " + y0 + " A 40 40 0 0 0 " + (x0 + 40 * Math.cos(rad)) + " " + (y0 - 40 * Math.sin(rad))} fill="none" stroke={t.textMuted} />
+          <text x={x0 + 46} y={y0 - 6} fontSize="11" fill={t.textMuted}>{fmtCH(piece.beta, 1) + "°"}</text>
+          <text x={(x0 + x1) / 2} y={y0 + 22} fontSize="11" fill={t.textMuted} textAnchor="middle">{"projection " + fmtCH(piece.L * Math.cos(rad), 3) + " m · hauteur " + fmtCH(piece.L * Math.sin(rad), 3) + " m"}</text>
+        </g>
+      ) : null}
+      <rect x={sx} y={sy} width={bw} height={bh} fill={cl("rgba(251, 191, 36, 0.25)", "#fde68a")} stroke={ambre} strokeWidth={1.5} />
+      <text x={sx + bw / 2} y={sy + bh + 16} fontSize="11" fill={t.textPrimary} textAnchor="middle">{piece.b + " mm"}</text>
+      <text x={sx + bw + 8} y={sy + bh / 2} fontSize="11" fill={t.textPrimary} dominantBaseline="middle">{piece.h + " mm"}</text>
+      <text x={sx + bw / 2} y={sy - 10} fontSize="11" fill={t.textMuted} textAnchor="middle">Section</text>
+    </svg>
+  );
+}
+
+// La piece en 3D, qu on tourne a la souris ou au doigt.
+function VuePiece3D({ piece, sombre }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    const w = el.clientWidth || 500, h = el.clientHeight || 340;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(w, h);
+    el.appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    const L = Math.max(0.1, piece.L), b = piece.b / 1000, hh = piece.h / 1000;
+    const camera = new THREE.PerspectiveCamera(40, w / h, 0.01, 200);
+    const rad = piece.beta * Math.PI / 180;
+    const geo = new THREE.BoxGeometry(L, hh, b);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xe0b077, roughness: 0.75, metalness: 0 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.z = rad;
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0x5b3a17 })));
+    scene.add(mesh);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x8a7a66, 1.1));
+    const sol = new THREE.DirectionalLight(0xffffff, 1.2); sol.position.set(3, 5, 4); scene.add(sol);
+    const grille = new THREE.GridHelper(Math.ceil(L) + 2, (Math.ceil(L) + 2) * 2, sombre ? 0x475569 : 0x94a3b8, sombre ? 0x334155 : 0xcbd5e1);
+    grille.position.y = -(L / 2) * Math.abs(Math.sin(rad)) - hh;
+    scene.add(grille);
+    const d = Math.max(L, 0.8) * ((w / h) < 1.3 ? 1.7 : 1); // ecran etroit : on recule
+    camera.position.set(d * 0.45, d * 0.4, d * 1.1);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0, 0);
+    let fini = false;
+    const boucle = () => { if (fini) return; controls.update(); renderer.render(scene, camera); requestAnimationFrame(boucle); };
+    boucle();
+    return () => {
+      fini = true;
+      controls.dispose(); geo.dispose(); mat.dispose(); renderer.dispose();
+      if (renderer.domElement.parentNode === el) el.removeChild(renderer.domElement);
+    };
+  }, [piece.id, sombre]);
+  return <div ref={ref} style={{ width: "100%", height: 340, cursor: "grab", touchAction: "none" }} aria-label="Vue 3D de la pièce : fais-la tourner à la souris ou au doigt" role="img" />;
+}
+
+function pieceIFCDe(piece) {
+  const rad = piece.beta * Math.PI / 180, b = piece.b / 1000, h = piece.h / 1000, L = piece.L;
+  return [{
+    matiere: "bois", nom: piece.cat, section: [Math.max(b, h) * 1000, Math.min(b, h) * 1000], longueur: L, volume: L * b * h,
+    dimsBrutes: [L, h, b], pos: [(L / 2) * Math.cos(rad), (L / 2) * Math.sin(rad), 0], rot: [0, 0, rad], quat: null,
+  }];
+}
+function texteCotesPiece(piece, lieu) {
+  const l = [piece.label + " · DEVIA", "Section : " + piece.b + " x " + piece.h + " mm (largeur x hauteur), " + piece.classe + ", Eurocode 5, à valider",
+    "Longueur : " + fmtCH(piece.L, 2) + " m", "Quantité : " + piece.quantite];
+  if (piece.beta > 0 && piece.beta < 90) l.push("Inclinaison : " + fmtCH(piece.beta, 1) + "° (projection " + fmtCH(piece.L * Math.cos(piece.beta * Math.PI / 180), 3) + " m)");
+  if (lieu) l.push("Chantier : " + lieu.commune);
+  if (piece.resume) l.push("Calcul : " + piece.resume);
+  return l.join("\n");
 }
 
 // Accueil de l Atelier : la question de VIA, un champ libre, les projets recents.
@@ -9676,6 +9927,20 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const [metre, setMetre] = useState(null);
   const [metreBrut, setMetreBrut] = useState(null);
   const [copie, setCopie] = useState("");
+  // Mode standard : le chantier, l element en cours de calcul, les pieces finies.
+  const [chantier, setChantier] = useState(() => { const s = relire(); return (s && s.chantier) ? { ...CHANTIER_DEFAUT, ...s.chantier } : { ...CHANTIER_DEFAUT }; });
+  const [elem, setElem] = useState(() => { const s = relire(); return (s && s.element) ? s.element : null; });
+  const [pieces, setPieces] = useState(() => { const s = relire(); return (s && Array.isArray(s.pieces)) ? s.pieces : []; });
+  const [modifCharges, setModifCharges] = useState(null);
+  const [refus, setRefus] = useState(false);
+  const [saisieCharges, setSaisieCharges] = useState({});
+  const [ongletStd, setOngletStd] = useState("chantier");
+  const [pieceVue, setPieceVue] = useState(null);
+  const [vuePiece, setVuePiece] = useState("2d");
+  const [espaceStd, setEspaceStd] = useState(false);
+  const [menuEl, setMenuEl] = useState(false);
+  const [communeSaisie, setCommuneSaisie] = useState("");
+  const [cherche, setCherche] = useState(false);
   const finRef = useRef(null);
   const fichierRef = useRef(null);
   const railRef = useRef(null);
@@ -9697,21 +9962,23 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     setMessages(Array.isArray(s.messages) ? s.messages : []);
     setProjet(s.projet || {}); setLieu(s.lieu || null); setProjetId(s.projetId || null);
     setEtapeNom(typeof s.etape === "string" ? s.etape : null);
+    setChantier(s.chantier ? { ...CHANTIER_DEFAUT, ...s.chantier } : { ...CHANTIER_DEFAUT });
+    setElem(s.element || null); setPieces(Array.isArray(s.pieces) ? s.pieces : []);
     setMetre(null); setMetreBrut(null);
   }, [cle]);
   useEffect(() => {
     if ((cleLue.current === cle) === false) return; // pas avant d avoir relu la bonne session
-    try { localStorage.setItem(cle, JSON.stringify({ messages: messages.slice(-40), projet, lieu, projetId, etape: etapeNom })); } catch (e) { /* stockage indisponible */ }
-  }, [messages, projet, lieu, projetId, etapeNom]);
+    try { localStorage.setItem(cle, JSON.stringify({ messages: messages.slice(-40), projet, lieu, projetId, etape: etapeNom, chantier, element: elem, pieces })); } catch (e) { /* stockage indisponible */ }
+  }, [messages, projet, lieu, projetId, etapeNom, chantier, elem, pieces]);
   useEffect(() => { if (finRef.current) finRef.current.scrollTop = finRef.current.scrollHeight; }, [messages, enCours]);
 
   const zone = lieu ? getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "") : null;
   const pret = (typeof projet.type_projet === "string") && (projet.longueur > 0) && (projet.largeur > 0 || projet.type_projet === "garde_corps");
-  // Etapes du mode standard : une par piece, dans l ordre de montage.
+  // Etapes du mode avance : une par piece, dans l ordre de montage.
   const etapes = etapesDepuisMetre(metreBrut);
   let iEtape = etapes.findIndex((e) => e.nom === etapeNom);
   if (iEtape < 0) iEtape = 0;
-  const etape = (mode === "standard" && etapes.length > 0) ? etapes[iEtape] : null;
+  const etape = (mode === "avance" && etapes.length > 0) ? etapes[iEtape] : null;
   const params3D = pret ? {
     hauteur: 3, pente: 35, couverture: "tuile_terre", essence: "sapin",
     ...projet,
@@ -9731,21 +9998,25 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   // ENREGISTREMENT dans Projets (table projects), apres une pause de 1,5 s sans changement.
   // Un ancien projet devis ouvert ici n est jamais ecrase : sa premiere modification cree
   // un nouveau projet Atelier.
+  const aEnregistrer = pret || (mode === "standard" && ((lieu === null) === false || pieces.length > 0));
   useEffect(() => {
-    if (pret === false || modifie.current === false || (userId || "") === "") return;
+    if (aEnregistrer === false || modifie.current === false || (userId || "") === "") return;
     const minuterie = setTimeout(async () => {
-      const nom = titre + (lieu ? " · " + lieu.commune.replace(/\s\d{5}$/, "") : "");
+      const lieuTxt = lieu ? " · " + lieu.commune.replace(/\s\d{5}$/, "") : "";
+      const nPieces = pieces.length + " pièce" + (pieces.length > 1 ? "s" : "");
+      const nom = (mode === "standard" || pret === false) ? ("Chantier" + lieuTxt + " · " + nPieces) : (titre + lieuTxt);
+      const dimsTxt = (mode === "standard" || pret === false) ? nPieces : ((projet.longueur || "?") + "x" + (projet.largeur || "?") + "m");
       const ligne = {
         nom: nom, commune: lieu ? lieu.commune : "",
         longueur: projet.longueur || null, largeur: projet.largeur || null, hauteur: projet.hauteur || null, pente: projet.pente || null,
         type_charpente: projet.type_projet || null,
-        devis_data: { atelier: { projet, lieu, messages: messages.slice(-40), etape: etapeNom }, projet: { ...projet, commune: lieu ? lieu.commune : "", description: nom } },
+        devis_data: { atelier: { projet, lieu, messages: messages.slice(-40), etape: etapeNom, chantier, element: elem, pieces }, projet: { ...projet, commune: lieu ? lieu.commune : "", description: nom } },
       };
       try {
         if (projetId) {
           const { error } = await supabase.from("projects").update(ligne).eq("id", projetId);
           if (error) throw error;
-          if (onEnregistre) onEnregistre({ id: projetId, nom: nom, commune: ligne.commune, dims: (projet.longueur || "?") + "x" + (projet.largeur || "?") + "m", devis_data: ligne.devis_data }, true);
+          if (onEnregistre) onEnregistre({ id: projetId, nom: nom, commune: ligne.commune, dims: dimsTxt, devis_data: ligne.devis_data }, true);
         } else if (insertion.current === false) {
           insertion.current = true;
           const { data, error } = await supabase.from("projects").insert({ ...ligne, user_id: userId, total_ttc: 0, total_ht: 0 }).select().single();
@@ -9754,17 +10025,43 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
           setProjetId(data.id);
           if (onEnregistre) onEnregistre({
             id: data.id, nom: data.nom, commune: data.commune || "", date: data.created_at ? data.created_at.split("T")[0] : "",
-            ttc: 0, dims: (data.longueur || "?") + "x" + (data.largeur || "?") + "m", devis_data: data.devis_data,
+            ttc: 0, dims: dimsTxt, devis_data: data.devis_data,
             zone_data: null, groupe_id: null, tokens_in: 0, tokens_out: 0, created_at: data.created_at,
           }, false);
         }
       } catch (e) { insertion.current = false; console.warn("[DEVIA] Atelier : enregistrement du projet impossible", e); }
     }, 1500);
     return () => clearTimeout(minuterie);
-  }, [projet, lieu, messages, pret, projetId]);
+  }, [projet, lieu, messages, pret, projetId, chantier, pieces, mode]);
 
   // Ce que VIA voit : uniquement des chiffres sortis du moteur.
+  const etatChantier = () => {
+    const chb = chargesChantier(chantier, lieu);
+    const r = elem ? elementCalcule(elem, chantier, lieu, modifCharges) : null;
+    const sec = r ? (r.dim ? r.dim.conseillee : (r.comp ? r.comp.sec : null)) : null;
+    const arr = (x) => Math.round(x * 1000) / 1000;
+    return {
+      mode: "standard (chantier, pièce par pièce)",
+      chantier: { ...chantier, commune: lieu ? lieu.commune : null, altitude_m: lieu ? lieu.altitude : null },
+      charges_chantier_kN_m2: {
+        G_par_m2_de_toiture: arr(chb.G), neige_en_plan: arr(chb.sH), sk: chb.sk, dS: chb.dS, zone_neige: chb.zone ? chb.zone.neige : "supposée",
+        vent: { zone: chb.zoneVent, qp: arr(chb.vent.qp), pression: arr(chb.Wp), soulevement: arr(chb.Ws), coefficient_max: arr(chb.cMax), coefficient_min: arr(chb.cMin) },
+        notes: chb.notes,
+      },
+      element: r ? {
+        categorie: r.e.id, champs: elem, portee_de_calcul_m: arr(r.geo.portee), travees: r.geo.n, charges_modifiees: modifCharges,
+        manque: r.manque || null,
+        section: sec ? (sec.b + " x " + sec.h + " " + sec.classe) : null,
+        verifications_pct: (r.dim && sec) ? { flexion: Math.round(sec.flexion.t), cisaillement: Math.round(sec.cisaillement.t), appui: sec.appui ? Math.round(sec.appui.t) : null, fleche_instantanee: Math.round(sec.fleche.tInst), fleche_finale: Math.round(sec.fleche.tFin) } : ((r.comp && sec) ? { compression_flambement: Math.round(sec.t) } : null),
+        combinaison_flexion: (r.dim && sec) ? sec.flexion.combo : null,
+        arrachement_vent_kN: (r.dim && sec) ? arr(sec.arrachement) : null,
+        effort_N_kN: r.comp ? arr(r.comp.N) : null,
+      } : null,
+      pieces_finies: pieces.map((x) => x.label + " " + x.b + "x" + x.h + " " + x.classe + ", L " + x.L + " m, quantité " + x.quantite),
+    };
+  };
   const etatProjet = () => {
+    if (mode === "standard") return etatChantier();
     const pieces = (metre && metre.groupes) ? metre.groupes.map((g) => {
       const sc = secs ? secs[g.nom] : null;
       const c = (sc && sc.conseillee) ? sc.conseillee : null;
@@ -9776,7 +10073,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       };
     }) : [];
     return {
-      mode: mode === "standard" ? "standard (pièce par pièce)" : "avancé (structure complète)",
+      mode: "avancé (structure complète, sortie pièce par pièce)",
       etape_en_cours: etape ? { numero: iEtape + 1, total: etapes.length, piece: etape.nom } : null,
       projet: pret ? { ...params3D, pieceEtape: undefined } : projet,
       lieu: lieu ? { commune: lieu.commune, altitude_m: lieu.altitude, localisee: lieu.localisee } : null,
@@ -9867,6 +10164,17 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         });
         setMetre(null); setMetreBrut(null);
       }
+      const chChantier = j ? nettoyerChantierVIA(j.chantier) : {};
+      if (Object.keys(chChantier).length > 0) setChantier((prev) => ({ ...prev, ...chChantier }));
+      const chElem = j ? nettoyerElementVIA(j.element) : null;
+      if (chElem) {
+        setElem((prev) => {
+          const base = (prev && prev.cat === chElem.cat) ? prev : elementDepart(chElem.cat, { ...chantier, ...chChantier });
+          return { ...base, ...chElem };
+        });
+        if ((elem && elem.cat === chElem.cat) === false) setModifCharges(null);
+        setRefus(false); setOngletStd("calcul");
+      }
       if (j && typeof j.commune === "string" && (j.commune.trim() === "") === false && (lieu === null || (j.commune.trim() === lieu.commune) === false)) {
         localiserCommune(j.commune).then((l) => { if (l) setLieu(l); });
       }
@@ -9885,6 +10193,10 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       setMessages(Array.isArray(at.messages) ? at.messages : []);
       setProjet(at.projet || {}); setLieu(at.lieu || null); setProjetId(p.id); setOrigine(null);
       setEtapeNom(typeof at.etape === "string" ? at.etape : null);
+      setChantier(at.chantier ? { ...CHANTIER_DEFAUT, ...at.chantier } : { ...CHANTIER_DEFAUT });
+      setElem(at.element || null); setPieces(Array.isArray(at.pieces) ? at.pieces : []); setModifCharges(null); setRefus(false);
+      if ((Array.isArray(at.pieces) && at.pieces.length > 0) || at.chantier) { setMode("standard"); setEspaceStd(true); }
+      else if (at.projet && at.projet.type_projet) setMode("avance");
       return;
     }
     const d = (p && p.devis_data) || {};
@@ -9894,7 +10206,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       couverture: pp.couverture, essence: d._essence, carport_pans: d._carportPans, carport_faitage: d._carportFaitage, debord: d._debord,
     }));
     setMessages([]); setProjetId(null); setOrigine(p); setLieu(null); setEtapeNom(null);
-    if (mode === "manuel") setMode("standard");
+    setMode("avance"); setElem(null); setPieces([]);
     const c = (p && p.commune) || pp.commune;
     if (c) localiserCommune(c).then((l) => { if (l) setLieu(l); });
   };
@@ -9910,6 +10222,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const accueil = () => {
     modifie.current = false;
     setMessages([]); setProjet({}); setLieu(null); setProjetId(null); setOrigine(null); setMetre(null); setMetreBrut(null); setSaisie(""); setFichiers([]); setEtapeNom(null);
+    setChantier({ ...CHANTIER_DEFAUT }); setElem(null); setPieces([]); setModifCharges(null); setRefus(false); setOngletStd("chantier"); setEspaceStd(false); setPieceVue(null);
   };
 
   const exporterIFC = () => {
@@ -9939,11 +10252,6 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       </div>
     </div>
   );
-
-  // ---------- MODE MANUEL : le generateur d elements ----------
-  if (mode === "manuel") {
-    return <GenerateurElements t={t} cardStyle={cardStyle} btnPrimary={btnPrimary} btnSecondary={btnSecondary} lieuProjet={lieu} projetVIA={projet} entete={barreModes} />;
-  }
 
   // Champ libre + documents joints. grand = accueil.
   const champ = (grand) => (
@@ -9988,7 +10296,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   );
 
   // ---------- ACCUEIL : la question, le champ libre, les projets recents ----------
-  if (messages.length === 0 && pret === false && origine === null) {
+  if (messages.length === 0 && origine === null && (mode === "standard" ? (espaceStd === false && pieces.length === 0) : pret === false)) {
     const recents = (projets || []).slice(0, 8);
     return (
       <div style={{ maxWidth: 760, margin: "28px auto 0" }} {...surGlisse}>
@@ -9999,6 +10307,9 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         </div>
         <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", color: t.textPrimary, margin: "0 0 20px" }}>{VIA_QUESTION}</h1>
         {champ(true)}
+        {mode === "standard" ? (
+          <button type="button" onClick={() => { setEspaceStd(true); setOngletStd("chantier"); }} style={{ ...btnSecondary, marginTop: 10, padding: "9px 14px", fontSize: 13 }}>Remplir la fiche chantier sans VIA</button>
+        ) : null}
         {recents.length > 0 ? (
           <div style={{ marginTop: 36 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
@@ -10041,7 +10352,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
 
   // ---------- MODE STANDARD : la piece de l etape, a reporter dans Cadwork ----------
   const carteEtape = (() => {
-    if ((mode === "standard") === false) return null;
+    if ((mode === "avance") === false) return null;
     if (etape === null) {
       return (
         <div style={{ borderTop: "1px solid " + t.cardBorder, padding: 14, fontSize: 13.5, color: t.textMuted }}>
@@ -10120,11 +10431,8 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     );
   })();
 
-  return (
-    <div>
-      {barreModes}
-      <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", gap: 16 }}>
-        <section style={{ ...carte, outline: glisse ? "2px dashed " + t.gold : "none", outlineOffset: -2 }} aria-label="VIA, l'assistant charpente" {...surGlisse}>
+  const panneauVIA = (
+        <section style={{ ...carte, minWidth: 0, outline: glisse ? "2px dashed " + t.gold : "none", outlineOffset: -2 }} aria-label="VIA, l'assistant charpente" {...surGlisse}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid " + t.cardBorder }}>
             <div style={{ width: 30, height: 30, borderRadius: 6, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#b45309"), display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 14 }}>V</div>
             <div style={{ flex: 1, fontWeight: 600, fontSize: 15, color: t.textPrimary }}>VIA</div>
@@ -10153,18 +10461,397 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
           </div>
           {champ(false)}
         </section>
+  );
+
+  // ---------- MODE STANDARD : le chantier, le calcul d un element, les pieces finies ----------
+  const coulCh = COULEURS_CHARGES();
+  const chBase = chargesChantier(chantier, lieu);
+  const rCalc = elem ? elementCalcule(elem, chantier, lieu, modifCharges) : null;
+  const majChantier = (cle2, v) => { modifie.current = true; setChantier((p) => ({ ...p, [cle2]: v })); };
+  const majElem = (cle2, v) => { setElem((p) => ({ ...p, [cle2]: v })); };
+  const choisirElement = (id) => {
+    setElem(elementDepart(id, chantier)); setModifCharges(null); setRefus(false); setMenuEl(false); setOngletStd("calcul");
+  };
+  const localiserChantier = async () => {
+    const q = (communeSaisie || "").trim();
+    if (q === "" || cherche) return;
+    setCherche(true);
+    const l = await localiserCommune(q);
+    setCherche(false);
+    if (l) { modifie.current = true; setLieu(l); setCommuneSaisie(""); }
+  };
+  const ouvrirRefus = () => {
+    const c = rCalc ? rCalc.ch : chBase;
+    setSaisieCharges({ G: fmtCH(c.G, 3), sH: fmtCH(c.sH, 3), Wp: fmtCH(c.Wp, 3), Ws: fmtCH(c.Ws, 3), Q: fmtCH(c.Q || 0, 3) });
+    setRefus(true);
+  };
+  const appliquerCharges = (cle2, v) => {
+    const s2 = { ...saisieCharges, [cle2]: v };
+    setSaisieCharges(s2);
+    const m2 = {};
+    ["G", "sH", "Wp", "Ws", "Q"].forEach((k) => { const x = nombreCH(s2[k]); if (Number.isFinite(x)) m2[k] = (k === "Ws") ? Math.min(0, x) : Math.max(0, x); });
+    setModifCharges(m2);
+  };
+  const accepterCalcul = () => {
+    if (rCalc === null || rCalc.manque) return;
+    const sec = rCalc.dim ? rCalc.dim.conseillee : rCalc.comp.sec;
+    const resume = rCalc.dim
+      ? ("flexion " + fmtCH(sec.flexion.t, 0) + " %, cisaillement " + fmtCH(sec.cisaillement.t, 0) + " %, appui " + fmtCH(sec.appui ? sec.appui.t : 0, 0) + " %, flèche " + fmtCH(Math.max(sec.fleche.tInst, sec.fleche.tFin), 0) + " %")
+      : ("N " + fmtCH(rCalc.comp.N, 1) + " kN, compression " + fmtCH(sec.t, 0) + " %" + (rCalc.comp.ecrasement ? ", écrasement de l'appui " + fmtCH(rCalc.comp.ecrasement.t, 0) + " %" : ""));
+    const p = {
+      id: Date.now().toString(36), cat: rCalc.e.id, label: rCalc.e.label, b: sec.b, h: sec.h, classe: sec.classe,
+      L: rCalc.geo.L, beta: rCalc.geo.beta, quantite: Math.max(1, Math.round(nombreCH(elem.quantite)) || 1),
+      taux: Math.round(rCalc.dim ? sec.tauxMax : Math.max(sec.t, rCalc.comp.ecrasement ? rCalc.comp.ecrasement.t : 0)), modif: modifCharges === null ? false : true, resume: resume,
+      date: new Date().toISOString().split("T")[0],
+    };
+    modifie.current = true;
+    setPieces((prev) => [...prev, p]); setPieceVue(p.id); setVuePiece("2d"); setRefus(false); setOngletStd("pieces");
+  };
+  const lbl = { display: "block", fontSize: 12, color: t.textMuted, marginBottom: 4 };
+  const inp = { width: "100%", boxSizing: "border-box", background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 6, padding: "9px 10px", color: t.textPrimary, fontSize: 14, fontFamily: "inherit" };
+  const titreBloc = (txt) => <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", margin: "4px 0 10px" }}>{txt}</div>;
+  const champSel = (libelle, valeur, options, surChange) => (
+    <label style={{ display: "block", minWidth: 0 }}>
+      <span style={lbl}>{libelle}</span>
+      <select value={valeur} onChange={(e) => surChange(e.target.value)} style={inp}>
+        {Object.keys(options).map((k) => <option key={k} value={k}>{options[k]}</option>)}
+      </select>
+    </label>
+  );
+  const champNum = (libelle, valeur, surChange, aide, place) => (
+    <label style={{ display: "block", minWidth: 0 }}>
+      <span style={lbl}>{libelle}</span>
+      <input type="text" inputMode="decimal" value={valeur} placeholder={place || ""} onChange={(e) => surChange(e.target.value)} style={inp} />
+      {aide ? <span style={{ display: "block", fontSize: 11.5, color: t.textMuted, marginTop: 4, lineHeight: 1.4 }}>{aide}</span> : null}
+    </label>
+  );
+  const barre = (taux) => {
+    const tt = Math.max(0, taux || 0);
+    const col = tt > 100 ? cl("#f87171", "#dc2626") : (tt > 85 ? cl("#fbbf24", "#d97706") : cl("#34d399", "#059669"));
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ flex: 1, height: 6, borderRadius: 3, background: cl("rgba(255,255,255,0.08)", "#e2e8f0"), overflow: "hidden" }}>
+          <div style={{ width: Math.min(100, tt) + "%", height: "100%", background: col }} />
+        </div>
+        <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums", minWidth: 42, textAlign: "right" }}>{fmtCH(tt, 0) + " %"}</span>
+      </div>
+    );
+  };
+  const ligneVerif = (nom, formule, taux, detail) => (
+    <div key={nom} style={{ padding: "10px 0", borderTop: "1px solid " + t.cardBorder }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
+        <span style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}>{nom}</span>
+        <span style={{ fontSize: 12, color: t.textMuted, textAlign: "right" }}>{detail}</span>
+      </div>
+      <div style={{ fontSize: 12.5, color: t.textSecondary, margin: "3px 0 6px", fontVariantNumeric: "tabular-nums" }}>{formule}</div>
+      {barre(taux)}
+    </div>
+  );
+  const th = { textAlign: "left", fontSize: 11, color: t.textMuted, fontWeight: 600, padding: "6px 8px", borderBottom: "1px solid " + t.cardBorder, textTransform: "uppercase", letterSpacing: "0.03em" };
+  const td = { fontSize: 12.5, color: t.textPrimary, padding: "7px 8px", borderBottom: "1px solid " + t.cardBorder, fontVariantNumeric: "tabular-nums" };
+
+  const ongletChantier = () => (
+    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+      <div style={{ fontSize: 13.5, color: t.textSecondary, lineHeight: 1.5 }}>Les charges du site sont calculées une fois, puis appliquées à chaque pièce que tu dimensionnes.</div>
+      {titreBloc("Le site")}
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+        <label style={{ display: "block", flex: 1, minWidth: 0 }}>
+          <span style={lbl}>Commune</span>
+          <input type="text" value={communeSaisie} placeholder={lieu ? lieu.commune : "Ex. : Rumilly"} onChange={(e) => setCommuneSaisie(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); localiserChantier(); } }} style={inp} />
+        </label>
+        <button type="button" onClick={localiserChantier} style={{ ...btnSecondary, padding: "9px 12px", fontSize: 13 }}>{cherche ? "…" : "Localiser"}</button>
+      </div>
+      <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+        {champSel("Catégorie de terrain (vent)", chantier.terrain, Object.keys(VENT_TERRAINS).reduce((o, k) => ({ ...o, [k]: VENT_TERRAINS[k].nom }), {}), (v) => majChantier("terrain", v))}
+        {champNum("Hauteur au faîtage (m)", String(chantier.hauteur), (v) => majChantier("hauteur", v))}
+        {champSel("Toiture", chantier.toiture, VENT_TOITURES, (v) => majChantier("toiture", v))}
+        {champSel("Couverture", chantier.couverture, COUVERTURES_LIB, (v) => majChantier("couverture", v))}
+        {champNum("Pente du toit (°)", String(chantier.pente), (v) => majChantier("pente", v))}
+        {champSel("Exposition à la neige", chantier.exposition, CHANTIER_EXPOSITIONS, (v) => majChantier("exposition", v))}
+        {champSel("Classe de service", String(chantier.classeService), CHANTIER_SERVICES, (v) => majChantier("classeService", Number(v)))}
+        {champSel("Usage (flèches admises)", chantier.usage, { courant: "Courant (L/300, L/200)", agricole: "Agricole (L/200, L/150)" }, (v) => majChantier("usage", v))}
+      </div>
+      {titreBloc("Les charges du chantier")}
+      <div style={{ border: "1px solid " + t.cardBorder, borderRadius: 8, overflow: "hidden" }}>
+        {[
+          ["Permanentes G", fmtCH(chBase.G, 2) + " kN/m²", (COUVERTURES_LIB[chantier.couverture] || chantier.couverture) + " + charpente " + fmtCH(EC5_POIDS_CHARPENTE, 2), "verticale, vers le bas", coulCh.G],
+          ["Neige S", fmtCH(chBase.sH, 2) + " kN/m² en plan", "μ1 " + fmtCH(chBase.mu1, 2) + " × (sk " + fmtCH(chBase.sk, 2) + " + ΔS " + fmtCH(chBase.dS, 2) + ") × Ce " + fmtCH(chBase.Ce, 1) + (chBase.zone ? " · zone " + chBase.zone.neige + ", altitude " + chBase.altitude + " m" : ""), "verticale, vers le bas", coulCh.S],
+          ["Vent, pression de pointe", fmtCH(chBase.vent.qp, 2) + " kN/m²", "zone " + chBase.zoneVent + " (vb,0 " + chBase.vent.vb + " m/s), terrain " + chantier.terrain + ", z = " + fmtCH(chBase.vent.z, 1) + " m, ce " + fmtCH(chBase.vent.ce, 2), "", coulCh.Wp],
+          ["Vent en pression", "+" + fmtCH(chBase.Wp, 2) + " kN/m²", chBase.isole ? ("cp,net " + fmtCH(chBase.cMax, 2)) : ("cpe " + fmtCH(chBase.cMax, 2) + " − cpi (−0,3)"), "perpendiculaire à la toiture, vers elle", coulCh.Wp],
+          ["Vent en soulèvement", fmtCH(chBase.Ws, 2) + " kN/m²", chBase.isole ? ("cp,net " + fmtCH(chBase.cMin, 2)) : ("cpe " + fmtCH(chBase.cMin, 2) + " − cpi (+0,2)"), "perpendiculaire à la toiture, l'arrache", coulCh.Ws],
+          ["Séisme", chBase.zone ? "zone " + (chBase.zone.sismique || "?") : "-", "pour information, non utilisé pour les pièces", "", t.textMuted],
+        ].map((row, i) => (
+          <div key={i} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 4, padding: "10px 12px", borderTop: i === 0 ? "none" : "1px solid " + t.cardBorder }}>
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: row[4], marginRight: 8 }} />{row[0]}</span>
+            <span style={{ fontSize: 13.5, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{row[1]}</span>
+            <span style={{ fontSize: 12, color: t.textMuted }}>{row[2]}</span>
+            <span style={{ fontSize: 12, color: t.textMuted, textAlign: "right" }}>{row[3]}</span>
+          </div>
+        ))}
+      </div>
+      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: t.textMuted, lineHeight: 1.55 }}>
+        {chBase.notes.map((n, i) => <li key={i}>{n}</li>)}
+        <li>Valeurs Eurocode 1 (neige, vent) et annexe nationale française : à faire valider avant de s'en servir.</li>
+      </ul>
+      <div>
+        <button type="button" onClick={() => setOngletStd("calcul")} style={{ ...btnPrimary, padding: "10px 16px", fontSize: 13.5 }}>Charges retenues : choisir un élément →</button>
+      </div>
+    </div>
+  );
+
+  const menuElements = (
+    <>
+      <div data-echap="fermer" onClick={() => setMenuEl(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
+      <div role="menu" aria-label="Éléments" style={{ position: "absolute", top: 52, left: 12, zIndex: 41, width: 260, maxHeight: 440, overflowY: "auto", background: t.cardBg, border: "1px solid " + t.cardBorder, borderRadius: 8, boxShadow: "0 12px 32px rgba(15, 23, 42, 0.25)", padding: 6 }}>
+        {ELEMENTS_GEN.map((x) => (
+          <button key={x.id} type="button" role="menuitem" onClick={() => choisirElement(x.id)}
+            style={{ display: "block", width: "100%", textAlign: "left", padding: "9px 10px", borderRadius: 6, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 14,
+              background: (elem && elem.cat === x.id) ? cl("rgba(245, 158, 11, 0.15)", "#fef3c7") : "transparent", color: (elem && elem.cat === x.id) ? cl("#fbbf24", "#92400e") : t.textPrimary }}>{x.label}</button>
+        ))}
+      </div>
+    </>
+  );
+
+  const ongletCalcul = () => {
+    if (elem === null || rCalc === null) {
+      return (
+        <div style={{ padding: 16 }}>
+          <div style={{ fontSize: 14, color: t.textSecondary, marginBottom: 12 }}>Quel élément dimensionner ?</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
+            {ELEMENTS_GEN.map((x) => (
+              <button key={x.id} type="button" onClick={() => choisirElement(x.id)} style={{ ...btnSecondary, padding: "14px 12px", fontSize: 14, textAlign: "left" }}>{x.label}</button>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    const e = rCalc.e, geo = rCalc.geo;
+    const sec = rCalc.dim ? rCalc.dim.conseillee : (rCalc.comp ? rCalc.comp.sec : null);
+    const flexion = rCalc.dim ? true : false;
+    const libE = e.libelleEntraxe || "Entraxe";
+    return (
+      <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+        {titreBloc("Les cotes de la pièce")}
+        <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12 }}>
+          {e.type === "rampant" ? champNum(e.id === "Chevron" ? "Longueur du pan (m)" : "Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+          {e.type === "rampant" ? champNum("Pente (°)", elem.pente, (v) => majElem("pente", v)) : null}
+          {e.type === "rampant" ? champNum("Appuis (sablière, pannes…)", elem.appuis, (v) => majElem("appuis", v), "Vide : DEVIA en met un tous les 2,20 m au plus.", String(geo.n + 1)) : null}
+          {(e.type === "horizontal" || e.type === "plancher") ? champNum("Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+          {(e.type === "horizontal" || e.type === "plancher") ? champNum("Travées", elem.travees, (v) => majElem("travees", v), "1 = posée sur 2 appuis") : null}
+          {(e.type === "poteau") ? champNum("Hauteur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+          {(e.type === "poteau") ? champNum("Surface de toit reprise, en plan (m²)", elem.surface, (v) => majElem("surface", v)) : null}
+          {(e.type === "effort") ? champNum("Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+          {(e.type === "effort") ? champNum("Inclinaison (°)", elem.inclinaison, (v) => majElem("inclinaison", v)) : null}
+          {(e.type === "effort") ? champNum("Effort de compression (kN, ELU)", elem.effort, (v) => majElem("effort", v), "Issu de ton calcul de contreventement.") : null}
+          {(e.type === "rampant" || e.type === "horizontal" || e.type === "plancher") ? champNum(libE + " (m)", elem.entraxe, (v) => majElem("entraxe", v)) : null}
+          {(e.type === "rampant" || e.type === "horizontal" || e.type === "plancher") ? champNum("Largeur d'appui (mm)", elem.appui, (v) => majElem("appui", v), "Largeur de la pièce qui la porte.") : null}
+          {champNum("Quantité", elem.quantite, (v) => majElem("quantite", v))}
+        </div>
+        {e.note ? <div style={{ fontSize: 12.5, color: cl("#fcd34d", "#92400e") }}>{e.note}</div> : null}
+        {rCalc.manque ? (
+          <div role="status" style={{ fontSize: 13.5, lineHeight: 1.55, color: cl("#fcd34d", "#92400e"), background: cl("rgba(245, 158, 11, 0.08)", "#fffbeb"), border: "1px solid " + cl("rgba(245, 158, 11, 0.3)", "#fde68a"), borderRadius: 8, padding: "10px 12px" }}>{rCalc.manque}</div>
+        ) : (
+          <>
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <div>
+                <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Section dimensionnée</div>
+                <div style={{ fontSize: 28, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums" }}>{sec.b + " × " + sec.h + " mm"}</div>
+                <div style={{ fontSize: 13, color: t.textSecondary }}>{sec.classe + " · taux maxi " + fmtCH(flexion ? sec.tauxMax : Math.max(sec.t, rCalc.comp.ecrasement ? rCalc.comp.ecrasement.t : 0), 0) + " % · Eurocode 5, à valider"}</div>
+                {flexion && rCalc.dim.releve ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 3 }}>{"Relevée au plancher métier de DEVIA (" + rCalc.dim.minimum[0] + " × " + rCalc.dim.minimum[1] + " minimum) ; le calcul seul donnait " + rCalc.dim.mini.b + " × " + rCalc.dim.mini.h + " " + rCalc.dim.mini.classe + "."}</div> : null}
+                {flexion && rCalc.dim.regionale ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 3 }}>Section habituelle de montagne, vérifiée au calcul.</div> : null}
+                {rCalc.comp && rCalc.comp.releve ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 3 }}>{"Relevée au plancher métier ; le calcul seul donnait " + rCalc.comp.mini.b + " × " + rCalc.comp.mini.h + "."}</div> : null}
+              </div>
+              {modifCharges ? <span style={{ fontSize: 12, fontWeight: 600, color: cl("#fcd34d", "#92400e"), border: "1px solid " + cl("rgba(245, 158, 11, 0.4)", "#fcd34d"), borderRadius: 4, padding: "3px 8px" }}>Charges modifiées</span> : null}
+            </div>
+
+            {titreBloc("Le calcul")}
+            {flexion ? (
+              <>
+                <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 8 }}><SchemaCharges t={t} r={rCalc} /></div>
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead><tr><th style={th}>Charge</th><th style={th}>Sur le toit</th><th style={th}>Sur la pièce, ⊥</th><th style={th}>Direction</th></tr></thead>
+                    <tbody>
+                      {[
+                        ["G permanentes", rCalc.ch.G, rCalc.lin.g, "verticale ↓", coulCh.G, true],
+                        ["S neige", rCalc.ch.sH, rCalc.lin.s, "verticale ↓", coulCh.S, rCalc.lin.s > 0],
+                        ["Q exploitation", rCalc.ch.Q || 0, rCalc.lin.q, "verticale ↓", coulCh.Q, rCalc.lin.q > 0],
+                        ["W pression", rCalc.ch.Wp, rCalc.lin.wp, "⊥ toiture, vers elle", coulCh.Wp, rCalc.lin.wp > 0],
+                        ["W soulèvement", rCalc.ch.Ws, rCalc.lin.ws, "⊥ toiture, l'arrache", coulCh.Ws, rCalc.lin.ws < 0],
+                      ].filter((r2) => r2[5]).map((r2) => (
+                        <tr key={r2[0]}>
+                          <td style={{ ...td, fontWeight: 600 }}><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: r2[4], marginRight: 6 }} />{r2[0]}</td>
+                          <td style={td}>{fmtCH(r2[1], 2) + " kN/m²" + (r2[0] === "S neige" ? " en plan" : "")}</td>
+                          <td style={td}>{fmtCH(r2[2], 3) + " kN/m"}</td>
+                          <td style={{ ...td, color: t.textMuted }}>{r2[3]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.5 }}>
+                  {"Largeur reprise " + fmtCH(geo.e, 2) + " m. " + (rCalc.lin.type === "rampant" ? "Pièce inclinée à " + fmtCH(geo.beta, 1) + "° : seule la part perpendiculaire des charges verticales la fait fléchir (G × cos α, S × cos² α) ; la part le long de la pièce (" + fmtCH(rCalc.lin.gPar + rCalc.lin.sPar, 2) + " kN/m) descend vers l'appui bas." : (rCalc.lin.type === "horizontal" ? "Pièce horizontale : le vent compte pour sa part verticale (× cos " + fmtCH(rCalc.base.pente, 0) + "°)." : "Plancher : charges d'habitation (catégorie A)."))}
+                </div>
+                <div style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                    <thead><tr><th style={th}>Combinaison ELU</th><th style={th}>q ⊥</th><th style={th}>kmod</th><th style={th}>Flexion</th><th style={th}>Cisaill.</th><th style={th}>Appui</th></tr></thead>
+                    <tbody>
+                      {sec.combos.map((co) => (
+                        <tr key={co.nom}>
+                          <td style={{ ...td, fontWeight: 600 }}>{co.nom}</td>
+                          <td style={td}>{fmtCH(co.q, 3) + " kN/m"}</td>
+                          <td style={td}>{fmtCH(co.kmod, 2)}</td>
+                          <td style={td}>{fmtCH(co.flexion.t, 0) + " %"}</td>
+                          <td style={td}>{fmtCH(co.cisaillement.t, 0) + " %"}</td>
+                          <td style={td}>{co.appui ? fmtCH(co.appui.t, 0) + " %" : "-"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div>
+                  {ligneVerif("Flexion", "σm,d = " + fmtCH(sec.flexion.s, 2) + " MPa ≤ fm,d = " + fmtCH(sec.flexion.f, 2) + " MPa (M = " + fmtCH(sec.flexion.M, 2) + " kN·m)", sec.flexion.t, sec.flexion.combo)}
+                  {ligneVerif("Cisaillement", "τd = 1,5 V / (kcr b h) = " + fmtCH(sec.cisaillement.s, 2) + " MPa ≤ fv,d = " + fmtCH(sec.cisaillement.f, 2) + " MPa (V = " + fmtCH(sec.cisaillement.V, 2) + " kN)", sec.cisaillement.t, sec.cisaillement.combo)}
+                  {sec.appui ? ligneVerif("Écrasement aux appuis", "σc,90,d = R / (b × " + fmtCH(geo.appui + 30, 0) + " mm) = " + fmtCH(sec.appui.s, 2) + " MPa ≤ kc,90 fc,90,d = " + fmtCH(sec.appui.f, 2) + " MPa (R = " + fmtCH(sec.appui.R, 2) + " kN)", sec.appui.t, sec.appui.combo) : null}
+                  {ligneVerif("Flèche instantanée", "w = " + fmtCH(sec.fleche.inst, 1) + " mm ≤ L/" + sec.fleche.instDiv + " = " + fmtCH(sec.fleche.instLim, 1) + " mm", sec.fleche.tInst, "charge variable seule")}
+                  {ligneVerif("Flèche finale", "w = " + fmtCH(sec.fleche.fin, 1) + " mm ≤ L/" + sec.fleche.finDiv + " = " + fmtCH(sec.fleche.finLim, 1) + " mm (fluage kdef " + fmtCH(sec.fleche.kdef, 1) + ")", sec.fleche.tFin, "G + variable")}
+                  <div style={{ padding: "10px 0", borderTop: "1px solid " + t.cardBorder, fontSize: 13, color: t.textPrimary }}>
+                    <span style={{ fontWeight: 600 }}>Vent, soulèvement : </span>
+                    {sec.arrachement > 0 ? ("le vent l'emporte sur le poids, " + fmtCH(sec.arrachement, 2) + " kN d'arrachement à l'appui le plus chargé, à reprendre par la fixation.") : "le poids reste plus fort que le vent, pas d'arrachement."}
+                  </div>
+                </div>
+                <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 8 }}><SchemaFlexion t={t} res={sec} /></div>
+                <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.55 }}>
+                  {(geo.n >= 2 ? "Poutre continue sur " + (geo.n + 1) + " appuis : M = qL²/8, V = 0,625 qL, R = 1,25 qL. " : "Poutre sur 2 appuis : M = qL²/8, V = R = qL/2. ") + "Flèche de la travée isolée (côté sûr). γM 1,3 ; kmod selon la durée de la charge la plus courte ; classe de service " + rCalc.cs + " ; kcr 0,67 ; kc,90 1,0 ; appui efficace + 30 mm. Valeurs EN 338 (fv,k, fc,90,k) et vérifications cisaillement, appui et vent : nouvelles dans DEVIA, à faire valider."}
+                </div>
+              </>
+            ) : (
+              <div>
+                {ligneVerif("Compression et flambement", rCalc.comp.detail + " = " + fmtCH(rCalc.comp.N, 1) + " kN · λ " + fmtCH(sec.lambda, 0) + ", kc " + fmtCH(sec.kc, 2) + ", flambement sur " + fmtCH(geo.L, 2) + " m (k = 1)", sec.t, "kmod 0,6 (côté sûr)")}
+                {rCalc.comp.ecrasement ? ligneVerif("Écrasement de la pièce d'appui", "σc,90,d = N / (" + sec.b + " × " + sec.h + ") = " + fmtCH(rCalc.comp.ecrasement.s, 2) + " MPa ≤ " + fmtCH(rCalc.comp.ecrasement.f, 2) + " MPa", rCalc.comp.ecrasement.t, "sablière ou semelle sous le poteau") : null}
+                <div style={{ padding: "10px 0", borderTop: "1px solid " + t.cardBorder, fontSize: 12.5, color: t.textMuted }}>Charge le long de la pièce (compression). Vent sur le poteau (flexion composée) : pas encore calculé par DEVIA.</div>
+              </div>
+            )}
+
+            {refus ? (
+              <div style={{ border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}>Modifier les charges (kN/m²)</div>
+                <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
+                  {champNum("G", saisieCharges.G || "", (v) => appliquerCharges("G", v))}
+                  {champNum("S en plan", saisieCharges.sH || "", (v) => appliquerCharges("sH", v))}
+                  {champNum("W pression", saisieCharges.Wp || "", (v) => appliquerCharges("Wp", v))}
+                  {champNum("W soulèv.", saisieCharges.Ws || "", (v) => appliquerCharges("Ws", v))}
+                  {champNum("Q", saisieCharges.Q || "", (v) => appliquerCharges("Q", v))}
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <button type="button" onClick={() => { setModifCharges(null); setRefus(false); }} style={{ ...btnSecondary, padding: "8px 12px", fontSize: 13 }}>Reprendre les charges du chantier</button>
+                </div>
+              </div>
+            ) : null}
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" onClick={accepterCalcul} style={{ ...btnPrimary, padding: "10px 16px", fontSize: 13.5 }}>Accepter le calcul</button>
+              {(refus || e.type === "effort") ? null : <button type="button" onClick={ouvrirRefus} style={{ ...btnSecondary, padding: "10px 16px", fontSize: 13.5 }}>Refuser et modifier les charges</button>}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  };
+
+  const ongletPieces = () => {
+    if (pieces.length === 0) {
+      return <div style={{ padding: 24, fontSize: 14, color: t.textMuted, lineHeight: 1.6 }}>Accepte un calcul : la pièce arrive ici, en 2D et en 3D, prête pour Cadwork.</div>;
+    }
+    const p = pieces.find((x) => x.id === pieceVue) || pieces[pieces.length - 1];
+    const copierPiece = async () => { const ok = await copierTexteVIA(texteCotesPiece(p, lieu)); if (ok) { setCopie(p.id); setTimeout(() => setCopie(""), 2000); } };
+    return (
+      <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }} role="group" aria-label="Pièces finies">
+          {pieces.map((x) => (
+            <button key={x.id} type="button" aria-pressed={x.id === p.id} onClick={() => setPieceVue(x.id)}
+              style={{ borderRadius: 999, padding: "5px 11px", fontSize: 12.5, fontFamily: "inherit", cursor: "pointer", border: "1px solid " + (x.id === p.id ? t.gold : t.cardBorder),
+                background: x.id === p.id ? cl("rgba(245, 158, 11, 0.15)", "#fef3c7") : "transparent", color: x.id === p.id ? cl("#fbbf24", "#92400e") : t.textSecondary, fontWeight: x.id === p.id ? 600 : 500 }}>
+              {x.label + " " + x.b + "×" + x.h}
+            </button>
+          ))}
+        </div>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ fontSize: 18, fontWeight: 700, color: t.textPrimary }}>{p.label + (p.quantite > 1 ? " × " + p.quantite : "")}</div>
+            <div style={{ fontSize: 13, color: t.textSecondary }}>{p.b + " × " + p.h + " mm · " + p.classe + " · longueur " + fmtCH(p.L, 2) + " m" + (p.beta > 0 && p.beta < 90 ? " · " + fmtCH(p.beta, 1) + "°" : "")}</div>
+            <div style={{ fontSize: 12, color: t.textMuted, marginTop: 2 }}>{"Calcul accepté : " + p.resume + (p.modif ? " · charges modifiées" : "")}</div>
+          </div>
+          <div role="group" aria-label="Vue" style={{ display: "inline-flex", gap: 2, padding: 3, borderRadius: 8, border: "1px solid " + t.cardBorder }}>
+            {[["2d", "2D"], ["3d", "3D"]].map((v) => (
+              <button key={v[0]} type="button" aria-pressed={vuePiece === v[0]} onClick={() => setVuePiece(v[0])}
+                style={{ border: "none", borderRadius: 6, padding: "6px 14px", fontSize: 13, fontWeight: 600, fontFamily: "inherit", cursor: "pointer", background: vuePiece === v[0] ? t.btnPrimBg : "transparent", color: vuePiece === v[0] ? t.btnPrimText : t.textSecondary }}>{v[1]}</button>
+            ))}
+          </div>
+        </div>
+        <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: vuePiece === "2d" ? 8 : 0, overflow: "hidden" }}>
+          {vuePiece === "2d" ? <EpurePiece t={t} piece={p} /> : <VuePiece3D key={p.id} piece={p} sombre={themeMode === "light" ? false : true} />}
+        </div>
+        {vuePiece === "3d" ? <div style={{ fontSize: 12, color: t.textMuted, marginTop: -6 }}>Fais tourner la pièce à la souris (ou au doigt), molette pour zoomer.</div> : null}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button type="button" onClick={copierPiece} style={{ ...btnSecondary, padding: "9px 14px", fontSize: 13 }}>{copie === p.id ? "Copié" : "Copier les cotes"}</button>
+          <button type="button" onClick={() => telechargerIFCVIA(pieceIFCDe(p), { essence: "sapin", type_projet: "element" }, "devia_" + slugVIA(p.label) + "_" + p.b + "x" + p.h + ".ifc")} style={{ ...btnPrimary, padding: "9px 14px", fontSize: 13 }}>Exporter vers Cadwork (IFC)</button>
+          <button type="button" onClick={() => { modifie.current = true; setPieces((prev) => prev.filter((x) => (x.id === p.id) === false)); setPieceVue(null); }} style={{ ...btnSecondary, padding: "9px 14px", fontSize: 13 }}>Retirer</button>
+        </div>
+      </div>
+    );
+  };
+
+  const ONGLETS_STD = [["chantier", "Chantier"], ["calcul", "Calcul"], ["pieces", "Pièces finies" + (pieces.length > 0 ? " (" + pieces.length + ")" : "")]];
+  const panneauStandard = (
+    <section style={{ ...cardStyle, padding: 0, marginBottom: 0, position: "relative", minWidth: 0 }} aria-label="Chantier, calcul et pièces finies">
+      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid " + t.cardBorder, flexWrap: "wrap" }}>
+        <button type="button" onClick={() => setMenuEl(menuEl === false)} aria-label="Éléments" aria-expanded={menuEl} aria-haspopup="true" title="Générateur d'éléments"
+          style={{ ...btnSecondary, width: 36, height: 36, padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4h14M2 9h14M2 14h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+        </button>
+        <div role="tablist" aria-label="Fenêtres" style={{ display: "flex", gap: 4, flex: "1 1 auto", flexWrap: "nowrap" }}>
+          {ONGLETS_STD.map((o) => (
+            <button key={o[0]} type="button" role="tab" aria-selected={ongletStd === o[0]} onClick={() => setOngletStd(o[0])}
+              style={{ border: "none", borderRadius: 6, padding: "8px 12px", fontSize: 13.5, fontWeight: 600, fontFamily: "inherit", cursor: "pointer",
+                background: ongletStd === o[0] ? cl("rgba(255,255,255,0.08)", "#f1f5f9") : "transparent", color: ongletStd === o[0] ? t.textPrimary : t.textMuted }}>{o[1]}</button>
+          ))}
+        </div>
+        <div style={{ fontSize: 12.5, color: t.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: "1 1 160px", textAlign: "right", minWidth: 0 }}>{(elem ? elementGEN(elem.cat).label + " · " : "") + (lieu ? lieu.commune : "commune à préciser")}</div>
+        {menuEl ? menuElements : null}
+      </div>
+      {ongletStd === "chantier" ? ongletChantier() : (ongletStd === "calcul" ? ongletCalcul() : ongletPieces())}
+    </section>
+  );
+  if (mode === "standard") {
+    return (
+      <div>
+        {barreModes}
+        <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 0.85fr) minmax(0, 1.35fr)", gap: 16, alignItems: "start" }}>
+          {panneauVIA}
+          {panneauStandard}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {barreModes}
+      <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.2fr)", gap: 16 }}>
+        {panneauVIA}
 
         <section style={carte} aria-label="Structure du projet">
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 16px", borderBottom: "1px solid " + t.cardBorder }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 15, color: t.textPrimary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{titre || (origine ? (origine.nom || "Projet") : "Structure")}</div>
-              <div style={{ fontSize: 12, color: t.textMuted }}>{(lieu ? lieu.commune + " · altitude " + lieu.altitude + " m" : "Commune à préciser") + (mode === "standard" && zone ? " · neige zone " + zone.neige + " · vent zone " + zone.vent : "")}</div>
+              <div style={{ fontSize: 12, color: t.textMuted }}>{(lieu ? lieu.commune + " · altitude " + lieu.altitude + " m" : "Commune à préciser") + (zone ? " · neige zone " + zone.neige + " · vent zone " + zone.vent : "")}</div>
             </div>
             {origine && onAncienDevis ? (
               <button type="button" onClick={() => onAncienDevis(origine)} style={{ ...btnSecondary, padding: "8px 12px", fontSize: 13 }}>Voir l'ancien devis</button>
             ) : null}
             {metreBrut && metreBrut.length > 0 ? (
-              <button type="button" onClick={exporterIFC} style={{ ...(mode === "standard" ? btnSecondary : btnPrimary), padding: "8px 14px", fontSize: 13 }}>{mode === "standard" ? "Tout exporter (IFC)" : "Ouvrir dans Cadwork (IFC)"}</button>
+              <button type="button" onClick={exporterIFC} style={{ ...btnSecondary, padding: "8px 14px", fontSize: 13 }}>Tout exporter (IFC)</button>
             ) : null}
           </div>
           <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
@@ -10176,14 +10863,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
               </div>
             )}
           </div>
-          {mode === "standard" ? carteEtape : (
-            <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, padding: 12, borderTop: "1px solid " + t.cardBorder }}>
-              {chiffre("Volume bois", metre ? fmt(metre.totalVolume || 0, 3) + " m³" : "-", null)}
-              {chiffre("Pièces", metre ? String(metre.nbPieces) : "-", null)}
-              {chiffre("Neige", zone ? fmt(zone.skAltitude, 2) + " kN/m²" : "-", zone ? "zone " + zone.neige + (zone.inconnue ? " (supposée)" : "") : "commune à préciser")}
-              {chiffre("Vent", zone ? "zone " + zone.vent : "-", zone ? "qb " + fmt(zone.qb, 2) + " kN/m²" : null)}
-            </div>
-          )}
+          {carteEtape}
         </section>
       </div>
       {metre && params3D && mode === "avance" ? (
