@@ -9996,7 +9996,7 @@ const communeDejaLa = (lieu, txt) => lieu ? (String(lieu.commune).toLowerCase().
 // ---------- La fiche chantier, une question a la fois (12/12) ----------
 // DEVIA pose les questions et affiche ce qui est valide ; VIA comprend les reponses libres.
 const FICHE_QUESTIONS = {
-  commune: "Tu ne m'as pas donné la commune du chantier. Où se trouve-t-il ?",
+  commune: "Où se trouve le chantier ? Donne-moi la commune, et décris l'ouvrage si tu veux (garage, carport, maison…).",
   toiture: "Tu ne m'as pas donné de précision au niveau de la toiture : bâtiment fermé ou ouvert (carport, préau), à 1 ou 2 pans ?",
   couverture: "Quelle est la couverture ? Tuile terre cuite ou béton, ardoise, bac acier, zinc, shingle, fibrociment…",
   pente: "Quelle est la pente du toit, en degrés ou en % ?",
@@ -10041,6 +10041,12 @@ function ligneFiche(champ, ch, lieu, modifiee) {
   const valeur = valeurFiche(champ, ch);
   return { role: "via", carte: "valide", champ: champ, titre: titre, valeur: valeur, texte: titre + " : " + valeur + "." };
 }
+function texteQuestion(champ, ch) {
+  if (champ === "hauteur" && (Number(ch.hauteurSabliere) || 0) > 0 && ((Number(ch.largeur) || 0) > 0) === false) {
+    return "Tu m'as donné " + fmtCH(ch.hauteurSabliere, 2) + " m sous sablière : quelle est la largeur du bâtiment ? J'en déduis la hauteur au faîtage.";
+  }
+  return FICHE_QUESTIONS[champ] || "";
+}
 // Ce qu il faut afficher apres un changement de la fiche : les lignes validees (ou modifiees),
 // les charges des que la fiche est complete, puis la question suivante.
 function suiteFiche(ancienCh, nouveauCh, ancienLieu, nouveauLieu, elemPresent) {
@@ -10064,11 +10070,7 @@ function suiteFiche(ancienCh, nouveauCh, ancienLieu, nouveauLieu, elemPresent) {
   const suivante = (manq.length > 0) ? manq[0] : (elemPresent ? "" : "element");
   const questions = [];
   if ((suivante === "") === false && (suivante === question) === false) {
-    let texteQ = FICHE_QUESTIONS[suivante];
-    if (suivante === "hauteur" && (Number(nouveauCh.hauteurSabliere) || 0) > 0 && ((Number(nouveauCh.largeur) || 0) > 0) === false) {
-      texteQ = "Tu m'as donné " + fmtCH(nouveauCh.hauteurSabliere, 2) + " m sous sablière : quelle est la largeur du bâtiment ? J'en déduis la hauteur au faîtage.";
-    }
-    questions.push({ role: "via", carte: "question", champ: suivante, texte: texteQ });
+    questions.push({ role: "via", carte: "question", champ: suivante, texte: texteQuestion(suivante, nouveauCh) });
   }
   question = suivante;
   return { lignes: lignes, questions: questions, annonce: annonce, question: question };
@@ -10425,6 +10427,20 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     if (c) localiserCommune(c).then((l) => { if (l) setLieu(l); });
   };
   useEffect(() => { if (aOuvrir) { ouvrirProjet(aOuvrir); if (onOuvert) onOuvert(); } }, [aOuvrir]);
+  // VIA pose la question suivante d elle-meme des que l espace de travail est affiche (projet
+  // rouvert, generateur ouvert, page rechargee) : on n attend pas que le charpentier ecrive.
+  useEffect(() => {
+    if ((mode === "standard") === false || enCours) return;
+    if (messages.length === 0 && espaceStd === false && pieces.length === 0) return; // accueil
+    const manq = chantierManquant(chantier, lieu);
+    const suivante = (manq.length > 0) ? manq[0] : (elem === null ? "element" : "");
+    if (suivante === "") return;
+    let derniere = null;
+    for (let k = messages.length - 1; k >= 0; k--) { if (messages[k].carte === "question") { derniere = messages[k]; break; } }
+    if (derniere && derniere.champ === suivante && chantier.question === suivante) return;
+    setMessages((prev) => [...prev, { role: "via", carte: "question", champ: suivante, texte: texteQuestion(suivante, chantier) }]);
+    setChantier((pc) => ({ ...pc, question: suivante }));
+  }, [mode, enCours, messages.length, espaceStd, pieces.length, chantier.question, lieu, elem === null]);
   // La pastille de l etape en cours reste visible dans la frise (sans faire defiler la page).
   useEffect(() => {
     const rail = railRef.current;
@@ -10777,7 +10793,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
             ) : (
               <div key={i} style={{ maxWidth: "94%" }}>
                 <div style={{ fontSize: 14, lineHeight: 1.6, color: m.erreur ? cl("#fca5a5", "#b91c1c") : t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
-                {i === derniereVia && enCours === false && Array.isArray(m.propositions) && m.propositions.length > 0 ? (
+                {i === derniereVia && enCours === false && questionOuverte === false && Array.isArray(m.propositions) && m.propositions.length > 0 ? (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
                     {m.propositions.map((p, k) => (
                       <button key={k} type="button" onClick={() => envoyer(p)} style={{ ...btnSecondary, padding: "6px 11px", fontSize: 12.5, fontWeight: 500 }}>{p}</button>
