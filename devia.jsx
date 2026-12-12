@@ -9152,7 +9152,7 @@ const VIA_SYSTEME =
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
   "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
   "8. Si le charpentier joint un plan, une photo ou un PDF, relève le type d'ouvrage, les dimensions, la pente et la commune, remplis projet avec ce que tu as lu, et dis en une phrase ce qui reste à confirmer. Ne devine jamais une cote illisible.\n" +
-  "9. MODE STANDARD (chantier) : le charpentier dessine dans Cadwork ; DEVIA fixe les charges du chantier, puis dimensionne une pièce à la fois. Remplis chantier avec ce que tu apprends du site et element quand il demande une pièce. Pour un chevron, il faut au moins la longueur du pan et la pente : demande ce qui manque. Commente le calcul (charges, combinaison qui gouverne, vérification la plus chargée) avec les chiffres de l'ETAT uniquement.\n" +
+  "9. MODE STANDARD (chantier) : c'est toi qui mènes l'entretien. Le charpentier dessine dans Cadwork ; toi, tu remplis la fiche chantier en posant toi-même les questions, une ou deux à la fois, dans l'ordre de chantier_manquant : commune ; type de toiture (bâtiment fermé ou ouvert type carport, 1 ou 2 pans) ; couverture ; pente ; hauteur au faîtage ; environnement pour le vent, en mots simples (bord de mer ou de lac, campagne dégagée, bocage avec haies, zone urbaine ou forêt, centre-ville). Donne 2 ou 3 réponses possibles dans propositions. Ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche dans la conversation (messages « D'après la localisation » et « Charges du chantier »), tu peux t'y référer. Quand chantier_manquant est vide, demande quel élément dimensionner (propositions : Chevron, Panne, Poteau). Pour un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul (combinaison qui gouverne, vérification la plus chargée) avec les chiffres de l'ETAT uniquement.\n" +
   "10. MODE AVANCE : remplis projet (structure complète) ; le charpentier la sort pièce par pièce (etape_en_cours) pour Cadwork.\n" +
   "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
   "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
@@ -9226,7 +9226,7 @@ function nettoyerProjetVIA(brut) {
 // l ordre ou on la monte, pour la reporter dans Cadwork. Avance : tout d un coup.
 // Manuel : le generateur d elements, une piece seule.
 const VIA_MODES = [
-  { id: "standard", label: "Standard", aide: "Le chantier, puis chaque pièce avec son calcul" },
+  { id: "standard", label: "Standard", aide: "VIA prépare le chantier avec toi, puis chaque pièce avec son calcul" },
   { id: "avance", label: "Avancé", aide: "Toute la structure, sortie pièce par pièce" },
 ];
 // Ordre de montage : ce qui porte d abord, ce qui est porte ensuite.
@@ -9395,7 +9395,16 @@ const CPNET_TOITURES = {
 // Espacement des chevrons par couverture (meme registre que le dessin).
 const CHEVRON_ENTRAXE = { tuile_terre: 0.5, tuile_beton: 0.45, ardoise: 0.45, bac_acier: 0.7, zinc: 0.6, shingle: 0.45, fibrociment: 0.9 };
 const COUVERTURES_LIB = { tuile_terre: "Tuile terre cuite", tuile_beton: "Tuile béton", ardoise: "Ardoise", bac_acier: "Bac acier", zinc: "Zinc", shingle: "Shingle", fibrociment: "Fibrociment" };
-const CHANTIER_DEFAUT = { terrain: "IIIa", hauteur: 6, toiture: "2_pans_ferme", couverture: "tuile_terre", pente: 35, exposition: "normal", classeService: 2, usage: "courant" };
+const CHANTIER_DEFAUT = { terrain: "IIIa", hauteur: 6, toiture: "2_pans_ferme", couverture: "tuile_terre", pente: 35, exposition: "normal", classeService: 2, usage: "courant", connus: [], annonce: "" };
+// La fiche chantier que VIA remplit : ce qu il faut savoir avant de calculer une piece.
+const CHANTIER_QUESTIONS = [["commune", "la commune"], ["toiture", "le type de toiture"], ["couverture", "la couverture"], ["pente", "la pente"], ["hauteur", "la hauteur au faîtage"], ["terrain", "l'environnement (vent)"]];
+const CHANTIER_TOITURES_COURT = { "2_pans_ferme": "Fermé, 2 pans", "1_pan_ferme": "Fermé, 1 pan", "2_pans_isole": "Ouvert (carport), 2 pans", "1_pan_isole": "Ouvert (carport), 1 pan" };
+const CHANTIER_TERRAINS_COURT = { "0": "Bord de mer ou de lac", II: "Campagne dégagée", IIIa: "Bocage, haies", IIIb: "Zone urbaine, forêt", IV: "Centre-ville" };
+const SEISME_LIB = { "1": "très faible", "2": "faible", "3": "modérée", "4": "moyenne", "5": "forte" };
+function chantierManquant(ch, lieu) {
+  const connus = (ch && Array.isArray(ch.connus)) ? ch.connus : [];
+  return CHANTIER_QUESTIONS.filter((q) => (q[0] === "commune") ? (lieu === null) : (connus.indexOf(q[0]) < 0)).map((q) => q[0]);
+}
 const CHANTIER_EXPOSITIONS = { normal: "Normal", balaye: "Balayé par le vent", abrite: "Abrité" };
 const CHANTIER_SERVICES = { 1: "1 · intérieur chauffé", 2: "2 · abrité, non chauffé", 3: "3 · extérieur, exposé" };
 
@@ -9901,6 +9910,52 @@ function texteCotesPiece(piece, lieu) {
   return l.join("\n");
 }
 
+// ---------- Ce que DEVIA annonce dans la conversation (chiffres du moteur, jamais de l IA) ----------
+function carteSite(lieu) {
+  const z = getZone(lieu.commune, lieu.altitude, "", lieu.citycode || "", lieu.sismique || "", "");
+  const lignes = [
+    ["Commune", lieu.commune + (lieu.localisee ? "" : " (non trouvée par l'IGN)")],
+    ["Altitude", lieu.altitude + " m" + (lieu.localisee ? "" : ", supposée")],
+    ["Neige", "zone " + z.neige + (z.inconnue ? " (supposée)" : "") + " · sk " + fmtCH(z.sk, 2) + " kN/m²" + (z.dS > 0 ? " + " + fmtCH(z.dS, 2) + " avec l'altitude" : "")],
+    ["Vent", "zone " + z.vent + (z.ventInconnu ? " (supposée)" : "") + " · vb,0 " + (VENT_VB0[String(z.vent)] || 24) + " m/s"],
+    ["Séisme", z.sismique ? ("zone " + z.sismique + " (" + (SEISME_LIB[String(z.sismique)] || "?") + ")") : "non connu"],
+  ];
+  return {
+    role: "via", carte: "site", titre: "D'après la localisation du chantier", lignes: lignes,
+    source: "IGN (localisation), open-meteo (altitude), Géorisques (séisme), annexes nationales de l'Eurocode 1 (neige, vent).",
+    texte: "D'après la localisation : " + lignes.map((l) => l[0].toLowerCase() + " " + l[1]).join(" ; ") + ".",
+  };
+}
+function carteCharges(ch, lieu, maj) {
+  const c = chargesChantier(ch, lieu);
+  const lignes = [
+    ["Permanentes G", fmtCH(c.G, 2) + " kN/m²", (COUVERTURES_LIB[ch.couverture] || ch.couverture) + " + charpente, verticales"],
+    ["Neige", fmtCH(c.sH, 2) + " kN/m² en plan", "μ1 " + fmtCH(c.mu1, 2) + " × (sk " + fmtCH(c.sk, 2) + " + ΔS " + fmtCH(c.dS, 2) + ") × Ce " + fmtCH(c.Ce, 1) + ", verticale"],
+    ["Vent (pointe)", fmtCH(c.vent.qp, 2) + " kN/m²", "zone " + c.zoneVent + ", " + (CHANTIER_TERRAINS_COURT[ch.terrain] || ch.terrain).toLowerCase() + ", " + fmtCH(c.vent.z, 1) + " m"],
+    ["Vent sur le toit", "+" + fmtCH(c.Wp, 2) + " / " + fmtCH(c.Ws, 2) + " kN/m²", "pression / soulèvement, perpendiculaire au toit"],
+  ];
+  return {
+    role: "via", carte: "charges", titre: maj ? "Charges du chantier mises à jour" : "Charges du chantier",
+    lignes: lignes, notes: c.notes.slice(0, 3),
+    texte: (maj ? "Charges mises à jour : " : "Charges du chantier : ") + lignes.map((l) => l[0] + " " + l[1]).join(" ; ") + ".",
+  };
+}
+// Apres un changement de la fiche : la carte du site si la commune change, celle des charges
+// des que la fiche est complete (puis a chaque changement qui les modifie).
+function cartesChantier(nouveauCh, ancienLieu, nouveauLieu) {
+  const cartes = [];
+  const nouvelleCommune = nouveauLieu && (ancienLieu === null || (ancienLieu.commune === nouveauLieu.commune) === false);
+  if (nouvelleCommune) cartes.push(carteSite(nouveauLieu));
+  let annonce = nouveauCh.annonce || "";
+  if (chantierManquant(nouveauCh, nouveauLieu).length === 0) {
+    const cle = JSON.stringify([nouveauLieu ? nouveauLieu.commune : "", nouveauLieu ? nouveauLieu.altitude : 0, nouveauCh.toiture, nouveauCh.couverture, nouveauCh.pente, nouveauCh.hauteur, nouveauCh.terrain, nouveauCh.exposition]);
+    if ((cle === annonce) === false) { cartes.push(carteCharges(nouveauCh, nouveauLieu, annonce === "" ? false : true)); annonce = cle; }
+  }
+  return { cartes: cartes, annonce: annonce };
+}
+const ajouterConnus = (connus, cles) => { const a = Array.isArray(connus) ? connus.slice() : []; cles.forEach((k) => { if (a.indexOf(k) < 0) a.push(k); }); return a; };
+const communeDejaLa = (lieu, txt) => lieu ? (String(lieu.commune).toLowerCase().indexOf(String(txt).trim().toLowerCase()) === 0) : false;
+
 // Accueil de l Atelier : la question de VIA, un champ libre, les projets recents.
 const VIA_QUESTION = "Sur quel projet avançons-nous aujourd'hui ?";
 const VIA_CLE_MODE = "devia_atelier_mode";
@@ -9934,7 +9989,9 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const [modifCharges, setModifCharges] = useState(null);
   const [refus, setRefus] = useState(false);
   const [saisieCharges, setSaisieCharges] = useState({});
-  const [ongletStd, setOngletStd] = useState("chantier");
+  const [ongletStd, setOngletStd] = useState("calcul");
+  const [editChamp, setEditChamp] = useState(null);   // valeur du chantier en cours de correction
+  const [saisieChamp, setSaisieChamp] = useState("");
   const [pieceVue, setPieceVue] = useState(null);
   const [vuePiece, setVuePiece] = useState("2d");
   const [espaceStd, setEspaceStd] = useState(false);
@@ -10042,7 +10099,9 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     const arr = (x) => Math.round(x * 1000) / 1000;
     return {
       mode: "standard (chantier, pièce par pièce)",
-      chantier: { ...chantier, commune: lieu ? lieu.commune : null, altitude_m: lieu ? lieu.altitude : null },
+      chantier: { ...chantier, connus: undefined, annonce: undefined, commune: lieu ? lieu.commune : null, altitude_m: lieu ? lieu.altitude : null },
+      chantier_connu: ["commune"].filter(() => (lieu === null) === false).concat(chantier.connus || []),
+      chantier_manquant: chantierManquant(chantier, lieu),
       charges_chantier_kN_m2: {
         G_par_m2_de_toiture: arr(chb.G), neige_en_plan: arr(chb.sH), sk: chb.sk, dS: chb.dS, zone_neige: chb.zone ? chb.zone.neige : "supposée",
         vent: { zone: chb.zoneVent, qp: arr(chb.vent.qp), pression: arr(chb.Wp), soulevement: arr(chb.Ws), coefficient_max: arr(chb.cMax), coefficient_min: arr(chb.cMin) },
@@ -10165,7 +10224,19 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         setMetre(null); setMetreBrut(null);
       }
       const chChantier = j ? nettoyerChantierVIA(j.chantier) : {};
-      if (Object.keys(chChantier).length > 0) setChantier((prev) => ({ ...prev, ...chChantier }));
+      // La commune est localisee AVANT d afficher la reponse : DEVIA annonce l altitude et les
+      // zones dans la conversation, juste au-dessus de la question suivante de VIA.
+      let nouveauLieu = lieu;
+      if (j && typeof j.commune === "string" && (j.commune.trim() === "") === false && communeDejaLa(lieu, j.commune) === false) {
+        const l = await Promise.race([localiserCommune(j.commune), new Promise((res) => setTimeout(() => res(null), 6000))]);
+        if (l) { nouveauLieu = l; setLieu(l); }
+      }
+      let cartes = [];
+      if (Object.keys(chChantier).length > 0 || (nouveauLieu === lieu) === false) {
+        const nouveauCh = { ...chantier, ...chChantier, connus: ajouterConnus(chantier.connus, Object.keys(chChantier)) };
+        if (mode === "standard") { const r2 = cartesChantier(nouveauCh, lieu, nouveauLieu); cartes = r2.cartes; nouveauCh.annonce = r2.annonce; }
+        setChantier(nouveauCh);
+      }
       const chElem = j ? nettoyerElementVIA(j.element) : null;
       if (chElem) {
         setElem((prev) => {
@@ -10175,10 +10246,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         if ((elem && elem.cat === chElem.cat) === false) setModifCharges(null);
         setRefus(false); setOngletStd("calcul");
       }
-      if (j && typeof j.commune === "string" && (j.commune.trim() === "") === false && (lieu === null || (j.commune.trim() === lieu.commune) === false)) {
-        localiserCommune(j.commune).then((l) => { if (l) setLieu(l); });
-      }
-      setMessages((prev) => [...prev, { role: "via", texte: reponse, propositions }]);
+      setMessages((prev) => [...prev, ...cartes, { role: "via", texte: reponse, propositions }]);
     } catch (e) {
       setMessages((prev) => [...prev, { role: "via", texte: e.message || "VIA ne répond pas. Réessaie dans un instant.", erreur: true }]);
     }
@@ -10222,7 +10290,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const accueil = () => {
     modifie.current = false;
     setMessages([]); setProjet({}); setLieu(null); setProjetId(null); setOrigine(null); setMetre(null); setMetreBrut(null); setSaisie(""); setFichiers([]); setEtapeNom(null);
-    setChantier({ ...CHANTIER_DEFAUT }); setElem(null); setPieces([]); setModifCharges(null); setRefus(false); setOngletStd("chantier"); setEspaceStd(false); setPieceVue(null);
+    setChantier({ ...CHANTIER_DEFAUT }); setElem(null); setPieces([]); setModifCharges(null); setRefus(false); setOngletStd("calcul"); setEspaceStd(false); setPieceVue(null); setEditChamp(null);
   };
 
   const exporterIFC = () => {
@@ -10308,7 +10376,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", color: t.textPrimary, margin: "0 0 20px" }}>{VIA_QUESTION}</h1>
         {champ(true)}
         {mode === "standard" ? (
-          <button type="button" onClick={() => { setEspaceStd(true); setOngletStd("chantier"); }} style={{ ...btnSecondary, marginTop: 10, padding: "9px 14px", fontSize: 13 }}>Remplir la fiche chantier sans VIA</button>
+          <button type="button" onClick={() => { setEspaceStd(true); setOngletStd("calcul"); }} style={{ ...btnSecondary, marginTop: 10, padding: "9px 14px", fontSize: 13 }}>Ouvrir le générateur d'éléments</button>
         ) : null}
         {recents.length > 0 ? (
           <div style={{ marginTop: 36 }}>
@@ -10348,7 +10416,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       {detail ? <div style={{ fontSize: 11, color: t.textMuted, marginTop: 1 }}>{detail}</div> : null}
     </div>
   );
-  const derniereVia = (() => { for (let i = messages.length - 1; i >= 0; i--) { if (messages[i].role === "via") return i; } return -1; })();
+  const derniereVia = (() => { for (let i = messages.length - 1; i >= 0; i--) { if (messages[i].role === "via" && messages[i].carte === undefined) return i; } return -1; })();
 
   // ---------- MODE STANDARD : la piece de l etape, a reporter dans Cadwork ----------
   const carteEtape = (() => {
@@ -10431,6 +10499,103 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     );
   })();
 
+  // ---------- La fiche chantier, dans VIA : resume, et correction d une valeur au clic ----------
+  const manquants = chantierManquant(chantier, lieu);
+  const appliquerChampManuel = async (cle2, v) => {
+    modifie.current = true;
+    let nouveauLieu = lieu;
+    const nouveauCh = { ...chantier };
+    if (cle2 === "commune") {
+      const q = String(v || "").trim();
+      if (q === "") return;
+      setCherche(true);
+      const l = await localiserCommune(q);
+      setCherche(false);
+      if (l) { nouveauLieu = l; setLieu(l); }
+    } else {
+      nouveauCh[cle2] = v;
+      nouveauCh.connus = ajouterConnus(nouveauCh.connus, [cle2]);
+    }
+    const r2 = cartesChantier(nouveauCh, lieu, nouveauLieu);
+    nouveauCh.annonce = r2.annonce;
+    setChantier(nouveauCh);
+    if (r2.cartes.length > 0) setMessages((prev) => [...prev, ...r2.cartes]);
+    setEditChamp(null);
+  };
+  const connu = (k) => (k === "commune") ? (lieu === null) === false : (Array.isArray(chantier.connus) && chantier.connus.indexOf(k) >= 0);
+  // [champ, valeur connue, libelle quand elle reste a preciser]
+  const valeursResume = [
+    ["commune", lieu ? lieu.commune + " · " + lieu.altitude + " m" : "", "Commune"],
+    ["toiture", CHANTIER_TOITURES_COURT[chantier.toiture] || "", "Toiture"],
+    ["couverture", COUVERTURES_LIB[chantier.couverture] || "", "Couverture"],
+    ["pente", "Pente " + fmtCH(Number(chantier.pente) || 0, 0) + "°", "Pente"],
+    ["hauteur", "Faîtage " + fmtCH(Number(chantier.hauteur) || 0, 1) + " m", "Hauteur au faîtage"],
+    ["terrain", CHANTIER_TERRAINS_COURT[chantier.terrain] || "", "Environnement"],
+    ["exposition", "Neige : " + (CHANTIER_EXPOSITIONS[chantier.exposition] || "normal").toLowerCase(), ""],
+    ["classeService", "Classe de service " + chantier.classeService, ""],
+  ];
+  const optionsChamp = {
+    toiture: CHANTIER_TOITURES_COURT, couverture: COUVERTURES_LIB, terrain: CHANTIER_TERRAINS_COURT,
+    exposition: CHANTIER_EXPOSITIONS, classeService: CHANTIER_SERVICES, usage: { courant: "Courant", agricole: "Agricole" },
+  };
+  const editeurChamp = () => {
+    if (editChamp === null) return null;
+    const opts = optionsChamp[editChamp];
+    const ctrl = { background: t.inputBg, border: "1px solid " + t.inputBorder, borderRadius: 6, padding: "7px 9px", color: t.textPrimary, fontSize: 13.5, fontFamily: "inherit", minWidth: 0, flex: 1 };
+    return (
+      <div style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "center" }}>
+        {opts ? (
+          <select autoFocus value={String(chantier[editChamp])} onChange={(e) => appliquerChampManuel(editChamp, editChamp === "classeService" ? Number(e.target.value) : e.target.value)} style={ctrl} aria-label="Nouvelle valeur">
+            {Object.keys(opts).map((k) => <option key={k} value={k}>{opts[k]}</option>)}
+          </select>
+        ) : (
+          <input autoFocus type="text" inputMode={editChamp === "commune" ? "text" : "decimal"} value={saisieChamp} placeholder={editChamp === "commune" ? "Commune" : ""} aria-label="Nouvelle valeur"
+            onChange={(e) => setSaisieChamp(e.target.value)} style={ctrl}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); appliquerChampManuel(editChamp, editChamp === "commune" ? saisieChamp : (nombreCH(saisieChamp) || 0)); } }} />
+        )}
+        {opts ? null : <button type="button" onClick={() => appliquerChampManuel(editChamp, editChamp === "commune" ? saisieChamp : (nombreCH(saisieChamp) || 0))} style={{ ...btnPrimary, padding: "7px 12px", fontSize: 13 }}>{cherche ? "…" : "OK"}</button>}
+        <button type="button" onClick={() => setEditChamp(null)} aria-label="Annuler" style={{ ...btnSecondary, padding: "7px 10px", fontSize: 13 }}>×</button>
+      </div>
+    );
+  };
+  const resumeChantier = (mode === "standard") ? (
+    <div style={{ padding: "10px 16px 12px", borderBottom: "1px solid " + t.cardBorder, background: cl("rgba(255,255,255,0.02)", "#f8fafc") }}>
+      <div style={{ fontSize: 11, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
+        {"Chantier" + (manquants.length > 0 ? " · " + manquants.length + " info" + (manquants.length > 1 ? "s" : "") + " à préciser" : " · complet") + (zone ? " · neige " + zone.neige + " · vent " + zone.vent : "")}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {valeursResume.map((v) => {
+          const ok = connu(v[0]) || v[0] === "exposition" || v[0] === "classeService";
+          const actif = editChamp === v[0];
+          return (
+            <button key={v[0]} type="button" onClick={() => { setEditChamp(actif ? null : v[0]); setSaisieChamp(v[0] === "commune" ? "" : String(chantier[v[0]] === undefined ? "" : chantier[v[0]]).replace(".", ",")); }}
+              aria-pressed={actif} title={ok ? "Corriger" : "À préciser : réponds à VIA ou clique pour la saisir"}
+              style={{ borderRadius: 999, padding: "3px 10px", fontSize: 12, fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap",
+                border: "1px " + (ok ? "solid " + t.cardBorder : "dashed " + cl("#fbbf24", "#d97706")),
+                background: actif ? cl("rgba(245, 158, 11, 0.15)", "#fef3c7") : "transparent",
+                color: ok ? t.textSecondary : cl("#fcd34d", "#92400e") }}>
+              {ok ? v[1] : v[2] + " ?"}
+            </button>
+          );
+        })}
+      </div>
+      {editeurChamp()}
+    </div>
+  ) : null;
+  const carteMessage = (m, i) => (
+    <div key={i} style={{ maxWidth: "100%", flexShrink: 0, border: "1px solid " + t.cardBorder, borderRadius: 8, overflow: "hidden", background: cl("rgba(255,255,255,0.02)", "#ffffff") }}>
+      <div style={{ padding: "8px 12px", fontSize: 12.5, fontWeight: 600, color: cl("#fbbf24", "#b45309"), borderBottom: "1px solid " + t.cardBorder }}>{m.titre}</div>
+      {(m.lignes || []).map((l, k) => (
+        <div key={k} style={{ display: "grid", gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1.4fr)", gap: 8, padding: "6px 12px", borderTop: k === 0 ? "none" : "1px solid " + t.cardBorder, fontSize: 13 }}>
+          <span style={{ color: t.textMuted }}>{l[0]}</span>
+          <span style={{ color: t.textPrimary, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{l[1]}{l[2] ? <span style={{ display: "block", fontWeight: 400, fontSize: 11.5, color: t.textMuted }}>{l[2]}</span> : null}</span>
+        </div>
+      ))}
+      {m.source ? <div style={{ padding: "6px 12px 8px", fontSize: 11, color: t.textMuted }}>{"Sources : " + m.source}</div> : null}
+      {Array.isArray(m.notes) && m.notes.length > 0 ? <div style={{ padding: "6px 12px 8px", fontSize: 11, color: t.textMuted, lineHeight: 1.5 }}>{m.notes.join(" ")}</div> : null}
+    </div>
+  );
+
   const panneauVIA = (
         <section style={{ ...carte, minWidth: 0, outline: glisse ? "2px dashed " + t.gold : "none", outlineOffset: -2 }} aria-label="VIA, l'assistant charpente" {...surGlisse}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "14px 16px", borderBottom: "1px solid " + t.cardBorder }}>
@@ -10438,9 +10603,14 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
             <div style={{ flex: 1, fontWeight: 600, fontSize: 15, color: t.textPrimary }}>VIA</div>
             <button type="button" onClick={accueil} style={{ ...btnSecondary, padding: "6px 12px", fontSize: 12.5 }}>Nouveau projet</button>
           </div>
+          {resumeChantier}
           <div ref={finRef} style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
-            {messages.length === 0 ? <div style={{ fontSize: 14, color: t.textMuted }}>Que veux-tu changer ou vérifier ?</div> : null}
-            {messages.map((m, i) => m.role === "moi" ? (
+            {messages.length === 0 ? (
+              <div style={{ fontSize: 14, lineHeight: 1.6, color: mode === "standard" ? t.textPrimary : t.textMuted }}>
+                {mode === "standard" ? "Où se trouve le chantier ? Donne-moi la commune et décris l'ouvrage (garage, carport, maison…) : je te pose ensuite les autres questions." : "Que veux-tu changer ou vérifier ?"}
+              </div>
+            ) : null}
+            {messages.map((m, i) => m.carte ? carteMessage(m, i) : m.role === "moi" ? (
               <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "9px 12px", fontSize: 14, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>
                 {m.texte}
                 {Array.isArray(m.fichiers) && m.fichiers.length > 0 ? <div style={{ fontSize: 12, color: t.textMuted, marginTop: 4 }}>{"Joint : " + m.fichiers.join(", ")}</div> : null}
@@ -10467,18 +10637,9 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const coulCh = COULEURS_CHARGES();
   const chBase = chargesChantier(chantier, lieu);
   const rCalc = elem ? elementCalcule(elem, chantier, lieu, modifCharges) : null;
-  const majChantier = (cle2, v) => { modifie.current = true; setChantier((p) => ({ ...p, [cle2]: v })); };
   const majElem = (cle2, v) => { setElem((p) => ({ ...p, [cle2]: v })); };
   const choisirElement = (id) => {
     setElem(elementDepart(id, chantier)); setModifCharges(null); setRefus(false); setMenuEl(false); setOngletStd("calcul");
-  };
-  const localiserChantier = async () => {
-    const q = (communeSaisie || "").trim();
-    if (q === "" || cherche) return;
-    setCherche(true);
-    const l = await localiserCommune(q);
-    setCherche(false);
-    if (l) { modifie.current = true; setLieu(l); setCommuneSaisie(""); }
   };
   const ouvrirRefus = () => {
     const c = rCalc ? rCalc.ch : chBase;
@@ -10550,56 +10711,6 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const th = { textAlign: "left", fontSize: 11, color: t.textMuted, fontWeight: 600, padding: "6px 8px", borderBottom: "1px solid " + t.cardBorder, textTransform: "uppercase", letterSpacing: "0.03em" };
   const td = { fontSize: 12.5, color: t.textPrimary, padding: "7px 8px", borderBottom: "1px solid " + t.cardBorder, fontVariantNumeric: "tabular-nums" };
 
-  const ongletChantier = () => (
-    <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ fontSize: 13.5, color: t.textSecondary, lineHeight: 1.5 }}>Les charges du site sont calculées une fois, puis appliquées à chaque pièce que tu dimensionnes.</div>
-      {titreBloc("Le site")}
-      <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-        <label style={{ display: "block", flex: 1, minWidth: 0 }}>
-          <span style={lbl}>Commune</span>
-          <input type="text" value={communeSaisie} placeholder={lieu ? lieu.commune : "Ex. : Rumilly"} onChange={(e) => setCommuneSaisie(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); localiserChantier(); } }} style={inp} />
-        </label>
-        <button type="button" onClick={localiserChantier} style={{ ...btnSecondary, padding: "9px 12px", fontSize: 13 }}>{cherche ? "…" : "Localiser"}</button>
-      </div>
-      <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        {champSel("Catégorie de terrain (vent)", chantier.terrain, Object.keys(VENT_TERRAINS).reduce((o, k) => ({ ...o, [k]: VENT_TERRAINS[k].nom }), {}), (v) => majChantier("terrain", v))}
-        {champNum("Hauteur au faîtage (m)", String(chantier.hauteur), (v) => majChantier("hauteur", v))}
-        {champSel("Toiture", chantier.toiture, VENT_TOITURES, (v) => majChantier("toiture", v))}
-        {champSel("Couverture", chantier.couverture, COUVERTURES_LIB, (v) => majChantier("couverture", v))}
-        {champNum("Pente du toit (°)", String(chantier.pente), (v) => majChantier("pente", v))}
-        {champSel("Exposition à la neige", chantier.exposition, CHANTIER_EXPOSITIONS, (v) => majChantier("exposition", v))}
-        {champSel("Classe de service", String(chantier.classeService), CHANTIER_SERVICES, (v) => majChantier("classeService", Number(v)))}
-        {champSel("Usage (flèches admises)", chantier.usage, { courant: "Courant (L/300, L/200)", agricole: "Agricole (L/200, L/150)" }, (v) => majChantier("usage", v))}
-      </div>
-      {titreBloc("Les charges du chantier")}
-      <div style={{ border: "1px solid " + t.cardBorder, borderRadius: 8, overflow: "hidden" }}>
-        {[
-          ["Permanentes G", fmtCH(chBase.G, 2) + " kN/m²", (COUVERTURES_LIB[chantier.couverture] || chantier.couverture) + " + charpente " + fmtCH(EC5_POIDS_CHARPENTE, 2), "verticale, vers le bas", coulCh.G],
-          ["Neige S", fmtCH(chBase.sH, 2) + " kN/m² en plan", "μ1 " + fmtCH(chBase.mu1, 2) + " × (sk " + fmtCH(chBase.sk, 2) + " + ΔS " + fmtCH(chBase.dS, 2) + ") × Ce " + fmtCH(chBase.Ce, 1) + (chBase.zone ? " · zone " + chBase.zone.neige + ", altitude " + chBase.altitude + " m" : ""), "verticale, vers le bas", coulCh.S],
-          ["Vent, pression de pointe", fmtCH(chBase.vent.qp, 2) + " kN/m²", "zone " + chBase.zoneVent + " (vb,0 " + chBase.vent.vb + " m/s), terrain " + chantier.terrain + ", z = " + fmtCH(chBase.vent.z, 1) + " m, ce " + fmtCH(chBase.vent.ce, 2), "", coulCh.Wp],
-          ["Vent en pression", "+" + fmtCH(chBase.Wp, 2) + " kN/m²", chBase.isole ? ("cp,net " + fmtCH(chBase.cMax, 2)) : ("cpe " + fmtCH(chBase.cMax, 2) + " − cpi (−0,3)"), "perpendiculaire à la toiture, vers elle", coulCh.Wp],
-          ["Vent en soulèvement", fmtCH(chBase.Ws, 2) + " kN/m²", chBase.isole ? ("cp,net " + fmtCH(chBase.cMin, 2)) : ("cpe " + fmtCH(chBase.cMin, 2) + " − cpi (+0,2)"), "perpendiculaire à la toiture, l'arrache", coulCh.Ws],
-          ["Séisme", chBase.zone ? "zone " + (chBase.zone.sismique || "?") : "-", "pour information, non utilisé pour les pièces", "", t.textMuted],
-        ].map((row, i) => (
-          <div key={i} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 4, padding: "10px 12px", borderTop: i === 0 ? "none" : "1px solid " + t.cardBorder }}>
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: row[4], marginRight: 8 }} />{row[0]}</span>
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{row[1]}</span>
-            <span style={{ fontSize: 12, color: t.textMuted }}>{row[2]}</span>
-            <span style={{ fontSize: 12, color: t.textMuted, textAlign: "right" }}>{row[3]}</span>
-          </div>
-        ))}
-      </div>
-      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: t.textMuted, lineHeight: 1.55 }}>
-        {chBase.notes.map((n, i) => <li key={i}>{n}</li>)}
-        <li>Valeurs Eurocode 1 (neige, vent) et annexe nationale française : à faire valider avant de s'en servir.</li>
-      </ul>
-      <div>
-        <button type="button" onClick={() => setOngletStd("calcul")} style={{ ...btnPrimary, padding: "10px 16px", fontSize: 13.5 }}>Charges retenues : choisir un élément →</button>
-      </div>
-    </div>
-  );
-
   const menuElements = (
     <>
       <div data-echap="fermer" onClick={() => setMenuEl(false)} style={{ position: "fixed", inset: 0, zIndex: 40 }} />
@@ -10613,6 +10724,17 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     </>
   );
 
+  const bandeauChantier = (
+    <div style={{ padding: "10px 16px", borderBottom: "1px solid " + t.cardBorder, fontSize: 12.5, lineHeight: 1.55 }}>
+      <span style={{ color: t.textMuted }}>Charges du chantier : </span>
+      <span style={{ color: t.textPrimary, fontVariantNumeric: "tabular-nums" }}>{"G " + fmtCH(chBase.G, 2) + " · neige " + fmtCH(chBase.sH, 2) + " en plan · vent +" + fmtCH(chBase.Wp, 2) + " / " + fmtCH(chBase.Ws, 2) + " kN/m²"}</span>
+      {manquants.length > 0 ? (
+        <div style={{ color: cl("#fcd34d", "#92400e"), marginTop: 2 }}>
+          {"Chantier incomplet (" + manquants.map((k) => (CHANTIER_QUESTIONS.find((q) => q[0] === k) || [k, k])[1]).join(", ") + ") : valeurs par défaut en attendant. Réponds à VIA ou clique sur le résumé du chantier."}
+        </div>
+      ) : null}
+    </div>
+  );
   const ongletCalcul = () => {
     if (elem === null || rCalc === null) {
       return (
@@ -10802,7 +10924,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     );
   };
 
-  const ONGLETS_STD = [["chantier", "Chantier"], ["calcul", "Calcul"], ["pieces", "Pièces finies" + (pieces.length > 0 ? " (" + pieces.length + ")" : "")]];
+  const ONGLETS_STD = [["calcul", "Générateur"], ["pieces", "Pièces finies" + (pieces.length > 0 ? " (" + pieces.length + ")" : "")]];
   const panneauStandard = (
     <section style={{ ...cardStyle, padding: 0, marginBottom: 0, position: "relative", minWidth: 0 }} aria-label="Chantier, calcul et pièces finies">
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid " + t.cardBorder, flexWrap: "wrap" }}>
@@ -10820,7 +10942,8 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         <div style={{ fontSize: 12.5, color: t.textMuted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: "1 1 160px", textAlign: "right", minWidth: 0 }}>{(elem ? elementGEN(elem.cat).label + " · " : "") + (lieu ? lieu.commune : "commune à préciser")}</div>
         {menuEl ? menuElements : null}
       </div>
-      {ongletStd === "chantier" ? ongletChantier() : (ongletStd === "calcul" ? ongletCalcul() : ongletPieces())}
+      {ongletStd === "pieces" ? null : bandeauChantier}
+      {ongletStd === "pieces" ? ongletPieces() : ongletCalcul()}
     </section>
   );
   if (mode === "standard") {
