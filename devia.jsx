@@ -9152,7 +9152,7 @@ const VIA_SYSTEME =
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
   "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
   "8. Si le charpentier joint un plan, une photo ou un PDF, relève le type d'ouvrage, les dimensions, la pente et la commune, remplis projet avec ce que tu as lu, et dis en une phrase ce qui reste à confirmer. Ne devine jamais une cote illisible.\n" +
-  "9. MODE STANDARD (chantier) : la fiche chantier se remplit dans la conversation, une question à la fois. DEVIA affiche lui-même les questions (question_en_cours dans l'ETAT) et ce qui est validé ; ton seul rôle pendant la fiche est de comprendre ce que dit le charpentier et de remplir le champ chantier (et commune) avec TOUT ce qu'il donne, même au-delà de la question posée, même dans sa première description. Une maison, une charpente traditionnelle ou un garage : toiture 2_pans_ferme sauf s'il parle d'un seul pan ; un carport, un préau ou un auvent : toiture isolée. Une hauteur donnée sans autre précision pour un bâtiment (\"hauteur 4 m\") est la hauteur des murs : mets-la dans hauteur_sabliere, jamais dans hauteur. Les dimensions du bâtiment vont dans longueur et largeur. Tant que chantier_manquant n'est pas vide, reponse reste vide : ne pose aucune question, surtout pas sur les pièces. Si la réponse à question_en_cours est floue, mets dans precision une phrase qui dit ce qu'il faut préciser. Ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche. Quand la fiche est complète et qu'il choisit un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul avec les chiffres de l'ETAT uniquement.\n" +
+  "9. MODE STANDARD (chantier) : la fiche chantier se remplit dans la conversation, une question à la fois. DEVIA affiche lui-même les questions (question_en_cours dans l'ETAT) et ce qui est validé ; ton seul rôle pendant la fiche est de comprendre ce que dit le charpentier et de remplir le champ chantier (et commune) avec TOUT ce qu'il donne, même au-delà de la question posée, même dans sa première description. Une maison, une charpente traditionnelle ou un garage : toiture 2_pans_ferme sauf s'il parle d'un seul pan ; un carport, un préau ou un auvent : toiture isolée. Une hauteur donnée sans autre précision pour un bâtiment (\"hauteur 4 m\") est la hauteur des murs : mets-la dans hauteur_sabliere, jamais dans hauteur. Les dimensions du bâtiment vont dans longueur et largeur. Tant que chantier_manquant n'est pas vide, reponse reste vide : ne pose aucune question, surtout pas sur les pièces. Le charpentier répond avec ses mots : ramène toujours sa réponse à la valeur la plus proche parmi les choix possibles, ne laisse jamais un champ vide parce que le mot exact n'est pas dans la liste. Quand tu as dû interpréter (mot hors liste, unité, approximation, hauteur déduite), explique ton raisonnement en 1 ou 2 phrases dans reflexion : ce que tu as compris, ce que tu retiens et pourquoi, et qu'il peut corriger. Environnement (vent) : en cas de doute entre deux catégories, retiens la plus exposée (moins d'obstacles = plus de vent). Montagne, semi-montagne, colline : sans autre précision, retiens II (campagne dégagée) par prudence, et dis dans reflexion que DEVIA ne calcule pas encore l'effet du relief (crête, haut de versant), qui peut augmenter le vent. N'utilise precision que si la réponse ne permet vraiment aucune interprétation (\"oui\", \"je sais pas\") : une phrase qui dit ce qu'il faut préciser. Ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche. Quand la fiche est complète et qu'il choisit un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul avec les chiffres de l'ETAT uniquement.\n" +
   "10. MODE AVANCE : remplis projet (structure complète) ; le charpentier la sort pièce par pièce (etape_en_cours) pour Cadwork.\n" +
   "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
   "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
@@ -9161,7 +9161,7 @@ const VIA_SYSTEME =
   "CHANTIER (mode standard) : terrain \"0\" (bord de mer ou de lac), \"II\" (campagne dégagée), \"IIIa\" (bocage, haies), \"IIIb\" (zone urbaine, forêt) ou \"IV\" (centre-ville) ; hauteur au faîtage en m (hauteur), hauteur des murs sous sablière en m (hauteur_sabliere), longueur et largeur du bâtiment en m ; toiture \"2_pans_ferme\", \"1_pan_ferme\", \"2_pans_isole\" ou \"1_pan_isole\" (isolé = carport, préau, auvent ouvert) ; couverture ; pente (degrés) ou pente_pourcent ; exposition \"normal\", \"balaye\" ou \"abrite\" ; classe_service 1, 2 ou 3 ; usage \"courant\" ou \"agricole\". La commune va dans le champ commune.\n" +
   "ELEMENT (mode standard) : categorie parmi Chevron, Panne, Panne faitiere, Sabliere, Arbaletrier, Entrait, Solive, Poutre porteuse, Poteau, Contrefiche, Lien ; longueur (m, longueur du pan pour un chevron, hauteur pour un poteau) ; pente (degrés) ; appuis (nombre) ; travees ; entraxe (m) ; surface (m², toit repris par un poteau) ; effort (kN, lien ou contrefiche) ; inclinaison (degrés) ; quantite.\n" +
   "REPONDS UNIQUEMENT avec un objet JSON, sans aucun texte autour :\n" +
-  "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"chantier\": {\"terrain\": \"IIIa\"} ou null, \"element\": {\"categorie\": \"Chevron\", \"longueur\": 4.5, \"pente\": 35} ou null, \"precision\": \"ce qu'il faut préciser\" ou null, \"propositions\": [\"réponse courte\"]}\n" +
+  "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"chantier\": {\"terrain\": \"IIIa\"} ou null, \"element\": {\"categorie\": \"Chevron\", \"longueur\": 4.5, \"pente\": 35} ou null, \"reflexion\": \"ton raisonnement quand tu as interprété\" ou null, \"precision\": \"ce qu'il faut préciser\" ou null, \"propositions\": [\"réponse courte\"]}\n" +
   "propositions : de 0 à 3 réponses courtes (moins de 40 caractères) que le charpentier peut choisir d'un clic.";
 
 // Commune -> nom officiel, code INSEE, altitude et zone sismique (memes services que le formulaire).
@@ -10001,7 +10001,7 @@ const FICHE_QUESTIONS = {
   couverture: "Quelle est la couverture ? Tuile terre cuite ou béton, ardoise, bac acier, zinc, shingle, fibrociment…",
   pente: "Quelle est la pente du toit, en degrés ou en % ?",
   hauteur: "Quelle est la hauteur au faîtage, depuis le sol ? Tu peux aussi me donner la hauteur des murs et la largeur du bâtiment : je la calcule.",
-  terrain: "Dernière question, pour le vent : le chantier est en bord de mer ou de lac, en campagne dégagée, dans un bocage avec haies, en zone urbaine ou en forêt, ou en centre-ville ?",
+  terrain: "Dernière question, pour le vent : décris-moi l'environnement du chantier avec tes mots (bord de mer ou de lac, campagne dégagée, bocage avec haies, forêt, zone urbaine, centre-ville, montagne…), je le classe.",
   element: "La fiche chantier est complète. Quel élément veux-tu dimensionner ? Chevron, panne, poteau, sablière, solive…",
 };
 const FICHE_TITRES = {
@@ -10324,7 +10324,8 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       msgs.push({ role: "user", content: blocs.length > 0 ? [...blocs, { type: "text", text: texteFinal }] : texteFinal });
       const rep = await fetch("/api/chat", {
         method: "POST", headers: await enTetesIA(),
-        body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: 1500, output_config: { effort: "low" }, system: VIA_SYSTEME, messages: msgs }),
+        // Mode standard : VIA prend le temps de reflechir (effort moyen) pour comprendre les mots du charpentier.
+        body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: mode === "standard" ? 3000 : 1500, output_config: { effort: mode === "standard" ? "medium" : "low" }, system: VIA_SYSTEME, messages: msgs }),
       });
       if (rep.status === 429) throw new Error("VIA a atteint la limite d'usage pour le moment. Réessaie un peu plus tard.");
       if (rep.status === 413) throw new Error("Le document est trop lourd pour VIA. Essaie une version plus légère ou une capture de la page utile.");
@@ -10375,6 +10376,13 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         // Pendant la fiche, VIA ne parle que pour dire ce qu il faut preciser.
         montrerVia = ficheCompleteAvant || elementChoisi;
         const precision = (j && typeof j.precision === "string") ? j.precision.trim() : "";
+        // La reflexion de VIA (comment elle a compris une reponse) suit les lignes validees.
+        const reflexion = (j && typeof j.reflexion === "string") ? j.reflexion.trim() : "";
+        if ((reflexion === "") === false) {
+          const iCharges = cartes.findIndex((cc) => cc.carte === "charges");
+          const noteVIA = { role: "via", carte: "reflexion", texte: reflexion };
+          if (iCharges >= 0) cartes.splice(iCharges, 0, noteVIA); else cartes.push(noteVIA);
+        }
         if (montrerVia === false) {
           if ((precision === "") === false) cartes.push({ role: "via", texte: precision });
           else if (r2.lignes.length === 0 && r2.questions.length === 0 && (r2.question === "") === false) {
@@ -10570,7 +10578,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   }
 
   // ---------- ESPACE DE TRAVAIL : VIA a gauche, la structure a droite ----------
-  const carte = { ...cardStyle, padding: 0, marginBottom: 0, display: "flex", flexDirection: "column", height: 680, overflow: "hidden" };
+  const carte = { ...cardStyle, padding: 0, marginBottom: 0, display: "flex", flexDirection: "column", height: mode === "standard" ? "calc(100vh - 170px)" : 680, minHeight: mode === "standard" ? 620 : 0, overflow: "hidden", ...(mode === "standard" ? { position: "sticky", top: 16 } : {}) };
   const chiffre = (label, valeur, detail) => (
     <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 6, padding: "10px 12px", minWidth: 0 }}>
       <div style={{ fontSize: 11, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}</div>
@@ -10732,7 +10740,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         <circle cx="9" cy="9" r="8" fill={cl("rgba(52, 211, 153, 0.15)", "#d1fae5")} />
         <path d="M5.2 9.3l2.4 2.4 5-5.2" fill="none" stroke={cl("#34d399", "#059669")} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.5 }}>
+      <div style={{ flex: 1, minWidth: 0, fontSize: 15, lineHeight: 1.5 }}>
         <span style={{ fontWeight: 600, color: t.textPrimary }}>{m.titre}</span>
         <span style={{ color: t.textSecondary }}>{" : " + m.valeur}</span>
         {m.details ? <div style={{ fontSize: 12, color: t.textMuted }}>{m.details}</div> : null}
@@ -10751,7 +10759,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const champReponse = (questionOuverte && enCours === false) ? (
     <form onSubmit={(e) => { e.preventDefault(); repondre(); }} style={{ flexShrink: 0, display: "flex", gap: 8, alignItems: "center", paddingLeft: 0 }}>
       <input autoFocus type="text" value={reponseLibre} onChange={(e) => setReponseLibre(e.target.value)} placeholder="Ta réponse…" aria-label="Ta réponse à la question de VIA"
-        style={{ flex: 1, minWidth: 0, background: t.inputBg, border: "1px solid " + t.gold, borderRadius: 8, padding: "9px 12px", color: t.textPrimary, fontSize: 14, fontFamily: "inherit", outline: "none" }} />
+        style={{ flex: 1, minWidth: 0, background: t.inputBg, border: "1px solid " + t.gold, borderRadius: 8, padding: "11px 14px", color: t.textPrimary, fontSize: 15, fontFamily: "inherit", outline: "none" }} />
       <button type="submit" style={{ ...btnPrimary, padding: "9px 14px", fontSize: 13 }}>Valider</button>
     </form>
   ) : null;
@@ -10784,15 +10792,20 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
               </div>
             ) : null}
             {messages.map((m, i) => (m.carte === "valide") ? ligneValidee(m, i) : (m.carte === "question") ? (
-              <div key={i} style={{ maxWidth: "94%", fontSize: 14, lineHeight: 1.6, color: t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
+              <div key={i} style={{ maxWidth: "94%", fontSize: 15.5, lineHeight: 1.6, color: t.textPrimary, whiteSpace: "pre-wrap", fontWeight: 500 }}>{m.texte}</div>
+            ) : (m.carte === "reflexion") ? (
+              <div key={i} style={{ flexShrink: 0, maxWidth: "94%", borderLeft: "3px solid " + t.gold, padding: "4px 0 4px 12px", marginLeft: 4 }}>
+                <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 2 }}>Réflexion de VIA</div>
+                <div style={{ fontSize: 14.5, lineHeight: 1.55, color: t.textSecondary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
+              </div>
             ) : m.carte ? carteMessage(m, i) : m.role === "moi" ? (
-              <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "9px 12px", fontSize: 14, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>
+              <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "10px 14px", fontSize: 15, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>
                 {m.texte}
                 {Array.isArray(m.fichiers) && m.fichiers.length > 0 ? <div style={{ fontSize: 12, color: t.textMuted, marginTop: 4 }}>{"Joint : " + m.fichiers.join(", ")}</div> : null}
               </div>
             ) : (
               <div key={i} style={{ maxWidth: "94%" }}>
-                <div style={{ fontSize: 14, lineHeight: 1.6, color: m.erreur ? cl("#fca5a5", "#b91c1c") : t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
+                <div style={{ fontSize: 15, lineHeight: 1.6, color: m.erreur ? cl("#fca5a5", "#b91c1c") : t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
                 {i === derniereVia && enCours === false && questionOuverte === false && Array.isArray(m.propositions) && m.propositions.length > 0 ? (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
                     {m.propositions.map((p, k) => (
@@ -11130,7 +11143,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     return (
       <div>
         {barreModes}
-        <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 0.85fr) minmax(0, 1.35fr)", gap: 16, alignItems: "start" }}>
+        <div className="devia-atelier" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.05fr) minmax(0, 1fr)", gap: 20, alignItems: "start" }}>
           {panneauVIA}
           {panneauStandard}
         </div>
@@ -14167,7 +14180,7 @@ return (
     </div>
   </header>
 
-  <main className="devia-page devia-bg-noise" style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px" }}>
+  <main className="devia-page devia-bg-noise" style={{ maxWidth: activeTab === "atelier" ? 1480 : 1100, margin: "0 auto", padding: "32px 20px" }}>
 
     {activeTab === "atelier" && (
       <AtelierVIA t={t} themeMode={themeMode} cardStyle={cardStyle} btnPrimary={btnPrimary} btnSecondary={btnSecondary} userId={user ? user.id : ""}
