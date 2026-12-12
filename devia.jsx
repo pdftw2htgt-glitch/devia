@@ -9152,13 +9152,13 @@ const VIA_SYSTEME =
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
   "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
   "8. Si le charpentier joint un plan, une photo ou un PDF, relève le type d'ouvrage, les dimensions, la pente et la commune, remplis projet avec ce que tu as lu, et dis en une phrase ce qui reste à confirmer. Ne devine jamais une cote illisible.\n" +
-  "9. MODE STANDARD (chantier) : c'est toi qui mènes l'entretien. Le charpentier dessine dans Cadwork ; toi, tu remplis la fiche chantier en posant toi-même les questions, une ou deux à la fois, dans l'ordre de chantier_manquant : commune ; type de toiture (bâtiment fermé ou ouvert type carport, 1 ou 2 pans) ; couverture ; pente ; hauteur au faîtage ; environnement pour le vent, en mots simples (bord de mer ou de lac, campagne dégagée, bocage avec haies, zone urbaine ou forêt, centre-ville). Donne 2 ou 3 réponses possibles dans propositions. Ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche dans la conversation (messages « D'après la localisation » et « Charges du chantier »), tu peux t'y référer. Quand chantier_manquant est vide, demande quel élément dimensionner (propositions : Chevron, Panne, Poteau). Pour un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul (combinaison qui gouverne, vérification la plus chargée) avec les chiffres de l'ETAT uniquement.\n" +
+  "9. MODE STANDARD (chantier) : la fiche chantier se remplit dans la conversation, une question à la fois. DEVIA affiche lui-même les questions (question_en_cours dans l'ETAT) et ce qui est validé ; ton rôle est de comprendre les réponses du charpentier. Remplis chantier (et commune) avec tout ce qu'il dit, même au-delà de la question posée ; la pente en degrés dans pente, ou en pourcentage dans pente_pourcent. Si une réponse est floue, ne remplis pas ce champ et dis en une phrase ce qu'il faut préciser. Ne pose pas les questions de la fiche et ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche. Quand il choisit un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul avec les chiffres de l'ETAT uniquement.\n" +
   "10. MODE AVANCE : remplis projet (structure complète) ; le charpentier la sort pièce par pièce (etape_en_cours) pour Cadwork.\n" +
   "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
   "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
   "COUVERTURES : tuile_terre, tuile_beton, ardoise, bac_acier, zinc, shingle, fibrociment. ESSENCES : sapin, epicea, douglas, chene, meleze.\n" +
   "Unités : longueur (le long du faîtage), largeur et hauteur (sous sablière) en mètres, pente en degrés, debord (dépassée de toiture) en mètres.\n" +
-  "CHANTIER (mode standard) : terrain \"0\", \"II\", \"IIIa\", \"IIIb\" ou \"IV\" (catégorie de terrain du vent) ; hauteur au faîtage en m ; toiture \"2_pans_ferme\", \"1_pan_ferme\", \"2_pans_isole\" ou \"1_pan_isole\" (isolé = carport, préau, auvent ouvert) ; couverture ; pente ; exposition \"normal\", \"balaye\" ou \"abrite\" ; classe_service 1, 2 ou 3 ; usage \"courant\" ou \"agricole\". La commune va dans le champ commune.\n" +
+  "CHANTIER (mode standard) : terrain \"0\" (bord de mer ou de lac), \"II\" (campagne dégagée), \"IIIa\" (bocage, haies), \"IIIb\" (zone urbaine, forêt) ou \"IV\" (centre-ville) ; hauteur au faîtage en m ; toiture \"2_pans_ferme\", \"1_pan_ferme\", \"2_pans_isole\" ou \"1_pan_isole\" (isolé = carport, préau, auvent ouvert) ; couverture ; pente (degrés) ou pente_pourcent ; exposition \"normal\", \"balaye\" ou \"abrite\" ; classe_service 1, 2 ou 3 ; usage \"courant\" ou \"agricole\". La commune va dans le champ commune.\n" +
   "ELEMENT (mode standard) : categorie parmi Chevron, Panne, Panne faitiere, Sabliere, Arbaletrier, Entrait, Solive, Poutre porteuse, Poteau, Contrefiche, Lien ; longueur (m, longueur du pan pour un chevron, hauteur pour un poteau) ; pente (degrés) ; appuis (nombre) ; travees ; entraxe (m) ; surface (m², toit repris par un poteau) ; effort (kN, lien ou contrefiche) ; inclinaison (degrés) ; quantite.\n" +
   "REPONDS UNIQUEMENT avec un objet JSON, sans aucun texte autour :\n" +
   "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"chantier\": {\"terrain\": \"IIIa\"} ou null, \"element\": {\"categorie\": \"Chevron\", \"longueur\": 4.5, \"pente\": 35} ou null, \"propositions\": [\"réponse courte\"]}\n" +
@@ -9317,6 +9317,8 @@ function nettoyerChantierVIA(brut) {
   if (VIA_COUVERTURES.indexOf(brut.couverture) >= 0) c.couverture = brut.couverture;
   const pe = parseFloat(brut.pente);
   if (Number.isFinite(pe) && pe >= 0 && pe <= 75) c.pente = pe;
+  const pp = parseFloat(brut.pente_pourcent);
+  if (Number.isFinite(pp) && pp >= 0 && pp <= 370 && (c.pente === undefined)) c.pente = Math.round(Math.atan(pp / 100) * 1800 / Math.PI) / 10;
   if (CHANTIER_EXPOSITIONS[brut.exposition]) c.exposition = brut.exposition;
   const cs = parseInt(brut.classe_service, 10);
   if (cs >= 1 && cs <= 3) c.classeService = cs;
@@ -9395,7 +9397,7 @@ const CPNET_TOITURES = {
 // Espacement des chevrons par couverture (meme registre que le dessin).
 const CHEVRON_ENTRAXE = { tuile_terre: 0.5, tuile_beton: 0.45, ardoise: 0.45, bac_acier: 0.7, zinc: 0.6, shingle: 0.45, fibrociment: 0.9 };
 const COUVERTURES_LIB = { tuile_terre: "Tuile terre cuite", tuile_beton: "Tuile béton", ardoise: "Ardoise", bac_acier: "Bac acier", zinc: "Zinc", shingle: "Shingle", fibrociment: "Fibrociment" };
-const CHANTIER_DEFAUT = { terrain: "IIIa", hauteur: 6, toiture: "2_pans_ferme", couverture: "tuile_terre", pente: 35, exposition: "normal", classeService: 2, usage: "courant", connus: [], annonce: "" };
+const CHANTIER_DEFAUT = { terrain: "IIIa", hauteur: 6, toiture: "2_pans_ferme", couverture: "tuile_terre", pente: 35, exposition: "normal", classeService: 2, usage: "courant", connus: [], annonce: "", question: "" };
 // La fiche chantier que VIA remplit : ce qu il faut savoir avant de calculer une piece.
 const CHANTIER_QUESTIONS = [["commune", "la commune"], ["toiture", "le type de toiture"], ["couverture", "la couverture"], ["pente", "la pente"], ["hauteur", "la hauteur au faîtage"], ["terrain", "l'environnement (vent)"]];
 const CHANTIER_TOITURES_COURT = { "2_pans_ferme": "Fermé, 2 pans", "1_pan_ferme": "Fermé, 1 pan", "2_pans_isole": "Ouvert (carport), 2 pans", "1_pan_isole": "Ouvert (carport), 1 pan" };
@@ -9956,6 +9958,76 @@ function cartesChantier(nouveauCh, ancienLieu, nouveauLieu) {
 const ajouterConnus = (connus, cles) => { const a = Array.isArray(connus) ? connus.slice() : []; cles.forEach((k) => { if (a.indexOf(k) < 0) a.push(k); }); return a; };
 const communeDejaLa = (lieu, txt) => lieu ? (String(lieu.commune).toLowerCase().indexOf(String(txt).trim().toLowerCase()) === 0) : false;
 
+// ---------- La fiche chantier, une question a la fois (12/12) ----------
+// DEVIA pose les questions et affiche ce qui est valide ; VIA comprend les reponses libres.
+const FICHE_QUESTIONS = {
+  commune: "Tu ne m'as pas donné la commune du chantier. Où se trouve-t-il ?",
+  toiture: "Tu ne m'as pas donné de précision au niveau de la toiture : bâtiment fermé ou ouvert (carport, préau), à 1 ou 2 pans ?",
+  couverture: "Quelle est la couverture ? Tuile terre cuite ou béton, ardoise, bac acier, zinc, shingle, fibrociment…",
+  pente: "Quelle est la pente du toit, en degrés ou en % ?",
+  hauteur: "Quelle est la hauteur au faîtage, depuis le sol ?",
+  terrain: "Dernière question, pour le vent : le chantier est en bord de mer ou de lac, en campagne dégagée, dans un bocage avec haies, en zone urbaine ou en forêt, ou en centre-ville ?",
+  element: "La fiche chantier est complète. Quel élément veux-tu dimensionner ? Chevron, panne, poteau, sablière, solive…",
+};
+const FICHE_TITRES = {
+  commune: ["Localisation validée", "Localisation modifiée"], toiture: ["Toiture validée", "Toiture modifiée"],
+  couverture: ["Couverture validée", "Couverture modifiée"], pente: ["Pente validée", "Pente modifiée"],
+  hauteur: ["Hauteur au faîtage validée", "Hauteur au faîtage modifiée"], terrain: ["Environnement validé", "Environnement modifié"],
+  exposition: ["Exposition à la neige validée", "Exposition à la neige modifiée"], classeService: ["Classe de service validée", "Classe de service modifiée"],
+  usage: ["Usage validé", "Usage modifié"],
+};
+const FICHE_CHAMPS = ["toiture", "couverture", "pente", "hauteur", "terrain", "exposition", "classeService", "usage"];
+function valeurFiche(champ, ch) {
+  if (champ === "toiture") return VENT_TOITURES[ch.toiture] || ch.toiture;
+  if (champ === "couverture") return COUVERTURES_LIB[ch.couverture] || ch.couverture;
+  if (champ === "pente") { const p = Number(ch.pente) || 0; return fmtCH(p, 1) + "° (" + fmtCH(Math.tan(p * Math.PI / 180) * 100, 0) + " %)"; }
+  if (champ === "hauteur") return fmtCH(Number(ch.hauteur) || 0, 2) + " m";
+  if (champ === "terrain") return (CHANTIER_TERRAINS_COURT[ch.terrain] || ch.terrain) + " (catégorie " + ch.terrain + ")";
+  if (champ === "exposition") return CHANTIER_EXPOSITIONS[ch.exposition] || ch.exposition;
+  if (champ === "classeService") return CHANTIER_SERVICES[ch.classeService] || String(ch.classeService);
+  if (champ === "usage") return ch.usage === "agricole" ? "Agricole" : "Courant";
+  return "";
+}
+function ligneFiche(champ, ch, lieu, modifiee) {
+  const titre = (FICHE_TITRES[champ] || [champ, champ])[modifiee ? 1 : 0];
+  if (champ === "commune") {
+    const site = carteSite(lieu);
+    const valeur = lieu.commune + " · altitude " + lieu.altitude + " m" + (lieu.localisee ? "" : " (supposée)");
+    const details = site.lignes.slice(2).map((l) => l[0] + " " + l[1]).join(" · ");
+    return { role: "via", carte: "valide", champ: champ, titre: titre, valeur: valeur, details: details, source: site.source, texte: titre + " : " + valeur + " ; " + details + "." };
+  }
+  const valeur = valeurFiche(champ, ch);
+  return { role: "via", carte: "valide", champ: champ, titre: titre, valeur: valeur, texte: titre + " : " + valeur + "." };
+}
+// Ce qu il faut afficher apres un changement de la fiche : les lignes validees (ou modifiees),
+// les charges des que la fiche est complete, puis la question suivante.
+function suiteFiche(ancienCh, nouveauCh, ancienLieu, nouveauLieu, elemPresent) {
+  const lignes = [];
+  const avant = Array.isArray(ancienCh.connus) ? ancienCh.connus : [];
+  const apres = Array.isArray(nouveauCh.connus) ? nouveauCh.connus : [];
+  const communeAvant = ancienLieu ? ancienLieu.commune : null;
+  if (nouveauLieu && (communeAvant === nouveauLieu.commune) === false) lignes.push(ligneFiche("commune", nouveauCh, nouveauLieu, communeAvant === null ? false : true));
+  FICHE_CHAMPS.forEach((k) => {
+    const etaitConnu = avant.indexOf(k) >= 0, estConnu = apres.indexOf(k) >= 0;
+    if (estConnu && etaitConnu === false) lignes.push(ligneFiche(k, nouveauCh, nouveauLieu, false));
+    else if (estConnu && etaitConnu && (String(ancienCh[k]) === String(nouveauCh[k])) === false) lignes.push(ligneFiche(k, nouveauCh, nouveauLieu, true));
+  });
+  let annonce = nouveauCh.annonce || "";
+  const manq = chantierManquant(nouveauCh, nouveauLieu);
+  if (manq.length === 0) {
+    const cle = JSON.stringify([nouveauLieu ? nouveauLieu.commune : "", nouveauLieu ? nouveauLieu.altitude : 0, nouveauCh.toiture, nouveauCh.couverture, nouveauCh.pente, nouveauCh.hauteur, nouveauCh.terrain, nouveauCh.exposition]);
+    if ((cle === annonce) === false) { lignes.push(carteCharges(nouveauCh, nouveauLieu, annonce === "" ? false : true)); annonce = cle; }
+  }
+  let question = nouveauCh.question || "";
+  const suivante = (manq.length > 0) ? manq[0] : (elemPresent ? "" : "element");
+  const questions = [];
+  if ((suivante === "") === false && (suivante === question) === false) {
+    questions.push({ role: "via", carte: "question", champ: suivante, texte: FICHE_QUESTIONS[suivante] });
+  }
+  question = suivante;
+  return { lignes: lignes, questions: questions, annonce: annonce, question: question };
+}
+
 // Accueil de l Atelier : la question de VIA, un champ libre, les projets recents.
 const VIA_QUESTION = "Sur quel projet avançons-nous aujourd'hui ?";
 const VIA_CLE_MODE = "devia_atelier_mode";
@@ -9992,6 +10064,8 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const [ongletStd, setOngletStd] = useState("calcul");
   const [editChamp, setEditChamp] = useState(null);   // valeur du chantier en cours de correction
   const [saisieChamp, setSaisieChamp] = useState("");
+  const [editIndex, setEditIndex] = useState(-1);     // ligne validee en cours de correction
+  const [reponseLibre, setReponseLibre] = useState(""); // reponse a la question de la fiche
   const [pieceVue, setPieceVue] = useState(null);
   const [vuePiece, setVuePiece] = useState("2d");
   const [espaceStd, setEspaceStd] = useState(false);
@@ -10099,9 +10173,10 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     const arr = (x) => Math.round(x * 1000) / 1000;
     return {
       mode: "standard (chantier, pièce par pièce)",
-      chantier: { ...chantier, connus: undefined, annonce: undefined, commune: lieu ? lieu.commune : null, altitude_m: lieu ? lieu.altitude : null },
+      chantier: { ...chantier, connus: undefined, annonce: undefined, question: undefined, commune: lieu ? lieu.commune : null, altitude_m: lieu ? lieu.altitude : null },
       chantier_connu: ["commune"].filter(() => (lieu === null) === false).concat(chantier.connus || []),
       chantier_manquant: chantierManquant(chantier, lieu),
+      question_en_cours: chantier.question || null,
       charges_chantier_kN_m2: {
         G_par_m2_de_toiture: arr(chb.G), neige_en_plan: arr(chb.sH), sk: chb.sk, dS: chb.dS, zone_neige: chb.zone ? chb.zone.neige : "supposée",
         vent: { zone: chb.zoneVent, qp: arr(chb.vent.qp), pression: arr(chb.Wp), soulevement: arr(chb.Ws), coefficient_max: arr(chb.cMax), coefficient_min: arr(chb.cMin) },
@@ -10231,13 +10306,24 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         const l = await Promise.race([localiserCommune(j.commune), new Promise((res) => setTimeout(() => res(null), 6000))]);
         if (l) { nouveauLieu = l; setLieu(l); }
       }
-      let cartes = [];
-      if (Object.keys(chChantier).length > 0 || (nouveauLieu === lieu) === false) {
-        const nouveauCh = { ...chantier, ...chChantier, connus: ajouterConnus(chantier.connus, Object.keys(chChantier)) };
-        if (mode === "standard") { const r2 = cartesChantier(nouveauCh, lieu, nouveauLieu); cartes = r2.cartes; nouveauCh.annonce = r2.annonce; }
+      const chElem = j ? nettoyerElementVIA(j.element) : null;
+      let cartes = [], questionsSuivantes = [], montrerVia = true;
+      const nouveauCh = { ...chantier, ...chChantier, connus: ajouterConnus(chantier.connus, Object.keys(chChantier)) };
+      if (mode === "standard") {
+        // Pendant la fiche : les lignes validees et la question suivante remplacent le texte de VIA.
+        // Il reste affiche quand rien n a avance (VIA dit ce qu il faut preciser) et apres la fiche.
+        const ficheCompleteAvant = chantierManquant(chantier, lieu).length === 0;
+        const elementChoisi = (chElem === null) ? false : ((elem && elem.cat === chElem.cat) ? false : true);
+        const r2 = suiteFiche(chantier, nouveauCh, lieu, nouveauLieu, (elem === null) === false || elementChoisi);
+        cartes = r2.lignes; questionsSuivantes = r2.questions;
+        nouveauCh.annonce = r2.annonce; nouveauCh.question = r2.question;
+        if (elementChoisi) cartes.push({ role: "via", carte: "valide", champ: "element", titre: "Élément choisi", valeur: elementGEN(chElem.cat).label, texte: "Élément choisi : " + elementGEN(chElem.cat).label + "." });
+        montrerVia = (r2.lignes.length === 0) || ficheCompleteAvant || elementChoisi;
+        if (elementChoisi === false && (chChantier.pente === undefined) === false && elem && elementGEN(elem.cat).type === "rampant" && String(elem.pente) === String(chantier.pente)) setElem((pe) => ({ ...pe, pente: String(chChantier.pente) }));
+        setChantier(nouveauCh);
+      } else if (Object.keys(chChantier).length > 0 || (nouveauLieu === lieu) === false) {
         setChantier(nouveauCh);
       }
-      const chElem = j ? nettoyerElementVIA(j.element) : null;
       if (chElem) {
         setElem((prev) => {
           const base = (prev && prev.cat === chElem.cat) ? prev : elementDepart(chElem.cat, { ...chantier, ...chChantier });
@@ -10246,7 +10332,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         if ((elem && elem.cat === chElem.cat) === false) setModifCharges(null);
         setRefus(false); setOngletStd("calcul");
       }
-      setMessages((prev) => [...prev, ...cartes, { role: "via", texte: reponse, propositions }]);
+      setMessages((prev) => [...prev, ...cartes, ...(montrerVia ? [{ role: "via", texte: reponse, propositions }] : []), ...questionsSuivantes]);
     } catch (e) {
       setMessages((prev) => [...prev, { role: "via", texte: e.message || "VIA ne répond pas. Réessaie dans un instant.", erreur: true }]);
     }
@@ -10290,7 +10376,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const accueil = () => {
     modifie.current = false;
     setMessages([]); setProjet({}); setLieu(null); setProjetId(null); setOrigine(null); setMetre(null); setMetreBrut(null); setSaisie(""); setFichiers([]); setEtapeNom(null);
-    setChantier({ ...CHANTIER_DEFAUT }); setElem(null); setPieces([]); setModifCharges(null); setRefus(false); setOngletStd("calcul"); setEspaceStd(false); setPieceVue(null); setEditChamp(null);
+    setChantier({ ...CHANTIER_DEFAUT }); setElem(null); setPieces([]); setModifCharges(null); setRefus(false); setOngletStd("calcul"); setEspaceStd(false); setPieceVue(null); setEditChamp(null); setEditIndex(-1); setReponseLibre("");
   };
 
   const exporterIFC = () => {
@@ -10516,24 +10602,14 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       nouveauCh[cle2] = v;
       nouveauCh.connus = ajouterConnus(nouveauCh.connus, [cle2]);
     }
-    const r2 = cartesChantier(nouveauCh, lieu, nouveauLieu);
-    nouveauCh.annonce = r2.annonce;
+    const r2 = suiteFiche(chantier, nouveauCh, lieu, nouveauLieu, (elem === null) === false);
+    nouveauCh.annonce = r2.annonce; nouveauCh.question = r2.question;
+    suivrePente(chantier.pente, nouveauCh.pente);
     setChantier(nouveauCh);
-    if (r2.cartes.length > 0) setMessages((prev) => [...prev, ...r2.cartes]);
-    setEditChamp(null);
+    const ajout = [...r2.lignes, ...r2.questions];
+    if (ajout.length > 0) setMessages((prev) => [...prev, ...ajout]);
+    setEditChamp(null); setEditIndex(-1);
   };
-  const connu = (k) => (k === "commune") ? (lieu === null) === false : (Array.isArray(chantier.connus) && chantier.connus.indexOf(k) >= 0);
-  // [champ, valeur connue, libelle quand elle reste a preciser]
-  const valeursResume = [
-    ["commune", lieu ? lieu.commune + " · " + lieu.altitude + " m" : "", "Commune"],
-    ["toiture", CHANTIER_TOITURES_COURT[chantier.toiture] || "", "Toiture"],
-    ["couverture", COUVERTURES_LIB[chantier.couverture] || "", "Couverture"],
-    ["pente", "Pente " + fmtCH(Number(chantier.pente) || 0, 0) + "°", "Pente"],
-    ["hauteur", "Faîtage " + fmtCH(Number(chantier.hauteur) || 0, 1) + " m", "Hauteur au faîtage"],
-    ["terrain", CHANTIER_TERRAINS_COURT[chantier.terrain] || "", "Environnement"],
-    ["exposition", "Neige : " + (CHANTIER_EXPOSITIONS[chantier.exposition] || "normal").toLowerCase(), ""],
-    ["classeService", "Classe de service " + chantier.classeService, ""],
-  ];
   const optionsChamp = {
     toiture: CHANTIER_TOITURES_COURT, couverture: COUVERTURES_LIB, terrain: CHANTIER_TERRAINS_COURT,
     exposition: CHANTIER_EXPOSITIONS, classeService: CHANTIER_SERVICES, usage: { courant: "Courant", agricole: "Agricole" },
@@ -10554,33 +10630,52 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); appliquerChampManuel(editChamp, editChamp === "commune" ? saisieChamp : (nombreCH(saisieChamp) || 0)); } }} />
         )}
         {opts ? null : <button type="button" onClick={() => appliquerChampManuel(editChamp, editChamp === "commune" ? saisieChamp : (nombreCH(saisieChamp) || 0))} style={{ ...btnPrimary, padding: "7px 12px", fontSize: 13 }}>{cherche ? "…" : "OK"}</button>}
-        <button type="button" onClick={() => setEditChamp(null)} aria-label="Annuler" style={{ ...btnSecondary, padding: "7px 10px", fontSize: 13 }}>×</button>
+        <button type="button" onClick={() => { setEditChamp(null); setEditIndex(-1); }} aria-label="Annuler" style={{ ...btnSecondary, padding: "7px 10px", fontSize: 13 }}>×</button>
       </div>
     );
   };
-  const resumeChantier = (mode === "standard") ? (
-    <div style={{ padding: "10px 16px 12px", borderBottom: "1px solid " + t.cardBorder, background: cl("rgba(255,255,255,0.02)", "#f8fafc") }}>
-      <div style={{ fontSize: 11, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 6 }}>
-        {"Chantier" + (manquants.length > 0 ? " · " + manquants.length + " info" + (manquants.length > 1 ? "s" : "") + " à préciser" : " · complet") + (zone ? " · neige " + zone.neige + " · vent " + zone.vent : "")}
+  const nbFiche = CHANTIER_QUESTIONS.length;
+  const suivrePente = (ancienne, nouvelle) => {
+    if (elem === null || (elementGEN(elem.cat).type === "rampant") === false) return;
+    if ((String(ancienne) === String(nouvelle)) || (String(elem.pente) === String(ancienne)) === false) return;
+    setElem((pe) => ({ ...pe, pente: String(nouvelle) }));
+  };
+  const resumeChantier = (mode === "standard" && messages.length > 0) ? (
+    <div style={{ padding: "8px 16px", borderBottom: "1px solid " + t.cardBorder, display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: t.textMuted }}>
+      <span style={{ whiteSpace: "nowrap" }}>{manquants.length === 0 ? "Fiche chantier complète" : "Fiche chantier · " + (nbFiche - manquants.length) + " / " + nbFiche}</span>
+      <div style={{ flex: 1, height: 4, borderRadius: 2, background: cl("rgba(255,255,255,0.08)", "#e2e8f0"), overflow: "hidden" }}>
+        <div style={{ width: (100 * (nbFiche - manquants.length) / nbFiche) + "%", height: "100%", background: manquants.length === 0 ? cl("#34d399", "#059669") : t.gold }} />
       </div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-        {valeursResume.map((v) => {
-          const ok = connu(v[0]) || v[0] === "exposition" || v[0] === "classeService";
-          const actif = editChamp === v[0];
-          return (
-            <button key={v[0]} type="button" onClick={() => { setEditChamp(actif ? null : v[0]); setSaisieChamp(v[0] === "commune" ? "" : String(chantier[v[0]] === undefined ? "" : chantier[v[0]]).replace(".", ",")); }}
-              aria-pressed={actif} title={ok ? "Corriger" : "À préciser : réponds à VIA ou clique pour la saisir"}
-              style={{ borderRadius: 999, padding: "3px 10px", fontSize: 12, fontFamily: "inherit", cursor: "pointer", whiteSpace: "nowrap",
-                border: "1px " + (ok ? "solid " + t.cardBorder : "dashed " + cl("#fbbf24", "#d97706")),
-                background: actif ? cl("rgba(245, 158, 11, 0.15)", "#fef3c7") : "transparent",
-                color: ok ? t.textSecondary : cl("#fcd34d", "#92400e") }}>
-              {ok ? v[1] : v[2] + " ?"}
-            </button>
-          );
-        })}
-      </div>
-      {editeurChamp()}
     </div>
+  ) : null;
+  const ligneValidee = (m, i) => (
+    <div key={i} style={{ flexShrink: 0, display: "flex", gap: 10, alignItems: "flex-start" }}>
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }}>
+        <circle cx="9" cy="9" r="8" fill={cl("rgba(52, 211, 153, 0.15)", "#d1fae5")} />
+        <path d="M5.2 9.3l2.4 2.4 5-5.2" fill="none" stroke={cl("#34d399", "#059669")} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <div style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 1.5 }}>
+        <span style={{ fontWeight: 600, color: t.textPrimary }}>{m.titre}</span>
+        <span style={{ color: t.textSecondary }}>{" : " + m.valeur}</span>
+        {m.details ? <div style={{ fontSize: 12, color: t.textMuted }}>{m.details}</div> : null}
+        {m.source ? <div style={{ fontSize: 11, color: t.textMuted }}>{"Sources : " + m.source}</div> : null}
+        {editIndex === i ? editeurChamp() : null}
+      </div>
+      {(mode === "standard" && (m.champ === "element") === false && FICHE_TITRES[m.champ] && (editIndex === i) === false) ? (
+        <button type="button" onClick={() => { setEditChamp(m.champ); setEditIndex(i); setSaisieChamp(m.champ === "commune" ? "" : String(chantier[m.champ] === undefined ? "" : chantier[m.champ]).replace(".", ",")); }}
+          style={{ background: "none", border: "none", padding: 0, fontSize: 12, fontFamily: "inherit", cursor: "pointer", color: cl("#fbbf24", "#b45309"), flexShrink: 0 }}>Corriger</button>
+      ) : null}
+    </div>
+  );
+  const questionActive = (mode === "standard" && messages.length > 0) ? (chantier.question || "") : "";
+  const questionOuverte = (questionActive === "element") ? (elem === null) : ((questionActive === "") === false && manquants.indexOf(questionActive) >= 0);
+  const repondre = () => { const v = reponseLibre.trim(); if (v === "" || enCours) return; setReponseLibre(""); envoyer(v); };
+  const champReponse = (questionOuverte && enCours === false) ? (
+    <form onSubmit={(e) => { e.preventDefault(); repondre(); }} style={{ flexShrink: 0, display: "flex", gap: 8, alignItems: "center", paddingLeft: 0 }}>
+      <input autoFocus type="text" value={reponseLibre} onChange={(e) => setReponseLibre(e.target.value)} placeholder="Ta réponse…" aria-label="Ta réponse à la question de VIA"
+        style={{ flex: 1, minWidth: 0, background: t.inputBg, border: "1px solid " + t.gold, borderRadius: 8, padding: "9px 12px", color: t.textPrimary, fontSize: 14, fontFamily: "inherit", outline: "none" }} />
+      <button type="submit" style={{ ...btnPrimary, padding: "9px 14px", fontSize: 13 }}>Valider</button>
+    </form>
   ) : null;
   const carteMessage = (m, i) => (
     <div key={i} style={{ maxWidth: "100%", flexShrink: 0, border: "1px solid " + t.cardBorder, borderRadius: 8, overflow: "hidden", background: cl("rgba(255,255,255,0.02)", "#ffffff") }}>
@@ -10607,10 +10702,12 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
           <div ref={finRef} style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
             {messages.length === 0 ? (
               <div style={{ fontSize: 14, lineHeight: 1.6, color: mode === "standard" ? t.textPrimary : t.textMuted }}>
-                {mode === "standard" ? "Où se trouve le chantier ? Donne-moi la commune et décris l'ouvrage (garage, carport, maison…) : je te pose ensuite les autres questions." : "Que veux-tu changer ou vérifier ?"}
+                {mode === "standard" ? "Décris-moi le chantier : la commune et l'ouvrage (garage, carport, maison…). Je te pose ensuite les questions qui manquent, une par une." : "Que veux-tu changer ou vérifier ?"}
               </div>
             ) : null}
-            {messages.map((m, i) => m.carte ? carteMessage(m, i) : m.role === "moi" ? (
+            {messages.map((m, i) => (m.carte === "valide") ? ligneValidee(m, i) : (m.carte === "question") ? (
+              <div key={i} style={{ maxWidth: "94%", fontSize: 14, lineHeight: 1.6, color: t.textPrimary, whiteSpace: "pre-wrap" }}>{m.texte}</div>
+            ) : m.carte ? carteMessage(m, i) : m.role === "moi" ? (
               <div key={i} style={{ alignSelf: "flex-end", maxWidth: "85%", background: cl("rgba(255,255,255,0.06)", "#f1f5f9"), border: "1px solid " + t.cardBorder, borderRadius: 10, padding: "9px 12px", fontSize: 14, lineHeight: 1.5, color: t.textPrimary, whiteSpace: "pre-wrap" }}>
                 {m.texte}
                 {Array.isArray(m.fichiers) && m.fichiers.length > 0 ? <div style={{ fontSize: 12, color: t.textMuted, marginTop: 4 }}>{"Joint : " + m.fichiers.join(", ")}</div> : null}
@@ -10627,6 +10724,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
                 ) : null}
               </div>
             ))}
+            {champReponse}
             {enCours ? <div style={{ fontSize: 13, color: t.textMuted }}>VIA réfléchit…</div> : null}
           </div>
           {champ(false)}
@@ -10639,6 +10737,10 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const rCalc = elem ? elementCalcule(elem, chantier, lieu, modifCharges) : null;
   const majElem = (cle2, v) => { setElem((p) => ({ ...p, [cle2]: v })); };
   const choisirElement = (id) => {
+    if (mode === "standard" && (elem === null || (elem.cat === id) === false)) {
+      setMessages((prev) => [...prev, { role: "via", carte: "valide", champ: "element", titre: "Élément choisi", valeur: elementGEN(id).label, texte: "Élément choisi : " + elementGEN(id).label + "." }]);
+      if (chantier.question === "element") setChantier((pc) => ({ ...pc, question: "" }));
+    }
     setElem(elementDepart(id, chantier)); setModifCharges(null); setRefus(false); setMenuEl(false); setOngletStd("calcul");
   };
   const ouvrirRefus = () => {
@@ -10730,7 +10832,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       <span style={{ color: t.textPrimary, fontVariantNumeric: "tabular-nums" }}>{"G " + fmtCH(chBase.G, 2) + " · neige " + fmtCH(chBase.sH, 2) + " en plan · vent +" + fmtCH(chBase.Wp, 2) + " / " + fmtCH(chBase.Ws, 2) + " kN/m²"}</span>
       {manquants.length > 0 ? (
         <div style={{ color: cl("#fcd34d", "#92400e"), marginTop: 2 }}>
-          {"Chantier incomplet (" + manquants.map((k) => (CHANTIER_QUESTIONS.find((q) => q[0] === k) || [k, k])[1]).join(", ") + ") : valeurs par défaut en attendant. Réponds à VIA ou clique sur le résumé du chantier."}
+          {"Chantier incomplet (" + manquants.map((k) => (CHANTIER_QUESTIONS.find((q) => q[0] === k) || [k, k])[1]).join(", ") + ") : valeurs par défaut en attendant. Réponds aux questions de VIA."}
         </div>
       ) : null}
     </div>
