@@ -20,7 +20,8 @@
 
 export const config = { maxDuration: 60 };
 
-const MODELES_AUTORISES = ["claude-sonnet-5", "claude-fable-5"];
+// claude-opus-5-5 : VIA dans l Atelier (12/12). Le premier de la liste reste le modele par defaut.
+const MODELES_AUTORISES = ["claude-sonnet-5", "claude-fable-5", "claude-opus-5-5"];
 const PLAFOND_SORTIE = 32000;    // le plus gros budget que le logiciel demande
 
 // Une analyse complete = 7 passes + 1 appel devis, soit ~8 appels, plus les reprises.

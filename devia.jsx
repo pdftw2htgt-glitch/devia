@@ -9152,7 +9152,7 @@ const VIA_SYSTEME =
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
   "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
   "8. Si le charpentier joint un plan, une photo ou un PDF, relève le type d'ouvrage, les dimensions, la pente et la commune, remplis projet avec ce que tu as lu, et dis en une phrase ce qui reste à confirmer. Ne devine jamais une cote illisible.\n" +
-  "9. MODE STANDARD (chantier) : la fiche chantier se remplit dans la conversation, une question à la fois. DEVIA affiche lui-même les questions (question_en_cours dans l'ETAT) et ce qui est validé ; ton seul rôle pendant la fiche est de comprendre ce que dit le charpentier et de remplir le champ chantier (et commune) avec TOUT ce qu'il donne, même au-delà de la question posée, même dans sa première description. Une maison, une charpente traditionnelle ou un garage : toiture 2_pans_ferme sauf s'il parle d'un seul pan ; un carport, un préau ou un auvent : toiture isolée. Une hauteur donnée sans autre précision pour un bâtiment (\"hauteur 4 m\") est la hauteur des murs : mets-la dans hauteur_sabliere, jamais dans hauteur. Les dimensions du bâtiment vont dans longueur et largeur. Tant que chantier_manquant n'est pas vide, reponse reste vide : ne pose aucune question, surtout pas sur les pièces. Le charpentier répond avec ses mots : ramène toujours sa réponse à la valeur la plus proche parmi les choix possibles, ne laisse jamais un champ vide parce que le mot exact n'est pas dans la liste. Quand tu as dû interpréter (mot hors liste, unité, approximation, hauteur déduite), explique ton raisonnement en 1 ou 2 phrases dans reflexion : ce que tu as compris, ce que tu retiens et pourquoi, et qu'il peut corriger. Environnement (vent) : en cas de doute entre deux catégories, retiens la plus exposée (moins d'obstacles = plus de vent). Montagne, semi-montagne, colline : sans autre précision, retiens II (campagne dégagée) par prudence, et dis dans reflexion que DEVIA ne calcule pas encore l'effet du relief (crête, haut de versant), qui peut augmenter le vent. N'utilise precision que si la réponse ne permet vraiment aucune interprétation (\"oui\", \"je sais pas\") : une phrase qui dit ce qu'il faut préciser. Ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche. Quand la fiche est complète et qu'il choisit un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul avec les chiffres de l'ETAT uniquement.\n" +
+  "9. MODE STANDARD (chantier) : la fiche chantier se remplit dans la conversation, une question à la fois. DEVIA affiche lui-même les questions (question_en_cours dans l'ETAT) et ce qui est validé ; ton seul rôle pendant la fiche est de comprendre ce que dit le charpentier et de remplir le champ chantier (et commune) avec TOUT ce qu'il donne, même au-delà de la question posée, même dans sa première description. Une maison, une charpente traditionnelle ou un garage : toiture 2_pans_ferme sauf s'il parle d'un seul pan ; un carport, un préau ou un auvent : toiture isolée. Une hauteur donnée sans autre précision pour un bâtiment (« hauteur 4 m ») est la hauteur des murs : mets-la dans hauteur_sabliere, jamais dans hauteur. Mais quand question_en_cours vaut hauteur, un nombre seul répond à la question posée : c'est la hauteur au faîtage (champ hauteur). Les dimensions du bâtiment vont dans longueur et largeur. Tant que chantier_manquant n'est pas vide, reponse reste vide : ne pose aucune question, surtout pas sur les pièces. Le charpentier répond avec ses mots : ramène toujours sa réponse à la valeur la plus proche parmi les choix possibles, ne laisse jamais un champ vide parce que le mot exact n'est pas dans la liste. Quand tu as dû interpréter (mot hors liste, unité, approximation, hauteur déduite), explique ton raisonnement en 1 ou 2 phrases dans reflexion : ce que tu as compris, ce que tu retiens et pourquoi, et qu'il peut corriger. Environnement (vent) : en cas de doute entre deux catégories, retiens la plus exposée (moins d'obstacles = plus de vent). Montagne, semi-montagne, colline : sans autre précision, retiens II (campagne dégagée) par prudence, et dis dans reflexion que DEVIA ne calcule pas encore l'effet du relief (crête, haut de versant), qui peut augmenter le vent. N'utilise precision que si la réponse ne permet vraiment aucune interprétation (« oui », « je sais pas ») : une phrase qui dit ce qu'il faut préciser. Ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche. Quand la fiche est complète et qu'il choisit un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul avec les chiffres de l'ETAT uniquement. Dans tes textes, cite les mots du charpentier entre « », jamais entre guillemets droits.\n" +
   "10. MODE AVANCE : remplis projet (structure complète) ; le charpentier la sort pièce par pièce (etape_en_cours) pour Cadwork.\n" +
   "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
   "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
@@ -9357,6 +9357,102 @@ function extraireJSONVIA(texte) {
     else if (c === "}") { prof--; if (prof === 0) { try { return JSON.parse(s.slice(debut, i + 1)); } catch (e) { return null; } } }
   }
   return null;
+}
+
+// ---------- Lire la reponse de VIA meme quand son JSON est abime (12/12) ----------
+// Cas vu en vrai : un guillemet droit dans un texte (« tu as dit "semi montagne" ») casse
+// le JSON ; la reponse etait jetee et DEVIA affichait « Je n'ai pas bien compris ».
+// Un guillemet n est une fin de texte que s il est suivi de : , } ] (et d une vraie valeur
+// apres : ou ,) ; sinon c est une citation, on l echappe. Les retours a la ligne aussi.
+function reparerJSONVIA(s) {
+  let out = "", dans = false, echap = false;
+  const blanc = (ch) => ch === " " || ch === "\n" || ch === "\r" || ch === "\t";
+  const suivant = (k) => { while (k < s.length && blanc(s[k])) k++; return k; };
+  const debutValeur = (ch) => ch === "\"" || ch === "{" || ch === "[" || ch === "-" || ch === "t" || ch === "f" || ch === "n" || (ch >= "0" && ch <= "9");
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (dans === false) { if (c === "\"") dans = true; out += c; continue; }
+    if (echap) { out += c; echap = false; continue; }
+    if (c === "\\") { out += c; echap = true; continue; }
+    if (c === "\n") { out += "\\n"; continue; }
+    if (c === "\r") continue;
+    if (c === "\"") {
+      const k = suivant(i + 1);
+      const n = s[k];
+      let fin = (k >= s.length) || n === "}" || n === "]";
+      if (n === ":" || n === ",") fin = debutValeur(s[suivant(k + 1)]);
+      if (fin) { dans = false; out += c; } else out += "\\\"";
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
+function lireReponseVIA(texte) {
+  const s = String(texte || "").replace(/\x60\x60\x60json|\x60\x60\x60/g, "");
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b < a) { if ((s.trim() === "") === false) console.warn("[DEVIA] VIA : réponse sans JSON", s.slice(0, 600)); return null; }
+  const brut = s.slice(a, b + 1);
+  try { return JSON.parse(brut); } catch (e) { /* on tente la reparation */ }
+  try { return JSON.parse(reparerJSONVIA(brut)); } catch (e) { /* derniere chance */ }
+  const j = extraireJSONVIA(s);
+  if (j === null) console.warn("[DEVIA] VIA : réponse illisible", s.slice(0, 600));
+  return j;
+}
+
+// ---------- Filet de securite : DEVIA comprend seul les reponses simples ----------
+// Si VIA n a pas rempli le champ demande, DEVIA lit la reponse lui-meme (nombres, mots connus).
+function sansAccentsVIA(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
+function comprendreLocal(champ, texte) {
+  const t = " " + sansAccentsVIA(texte) + " ";
+  const nb = (re) => { const m = t.match(re); return m ? parseFloat(m[1].replace(",", ".")) : NaN; };
+  const a = (re) => re.test(t);
+  if (champ === "pente") {
+    const pc = nb(/(\d+(?:[.,]\d+)?)\s*(?:%|pour ?cent)/);
+    if (pc > 0 && pc <= 370) return { c: { pente: Math.round(Math.atan(pc / 100) * 1800 / Math.PI) / 10 }, note: "" };
+    const dg = nb(/(\d+(?:[.,]\d+)?)\s*(?:°|deg)/);
+    const seul = (t.match(/\d+(?:[.,]\d+)?/g) || []).length === 1 ? nb(/(\d+(?:[.,]\d+)?)/) : NaN;
+    const d = Number.isFinite(dg) ? dg : seul;
+    if (d >= 0 && d <= 75) return { c: { pente: d }, note: "" };
+  }
+  if (champ === "hauteur") {
+    const nombres = (t.match(/\d+(?:[.,]\d+)?/g) || []).map((x) => parseFloat(x.replace(",", ".")));
+    const h = nombres.length > 0 ? nombres[0] : NaN;
+    if (h >= 1 && h <= 40) {
+      if (a(/sabli|mur/)) {
+        const c = { hauteurSabliere: h };
+        if (a(/larg/) && nombres.length > 1 && nombres[1] >= 1 && nombres[1] <= 60) c.largeur = nombres[1];
+        return { c, note: (c.largeur === undefined) ? "J'ai noté " + h + " m de hauteur de murs. Donne-moi la largeur du bâtiment et je calcule la hauteur au faîtage." : "" };
+      }
+      return { c: { hauteur: h }, note: "" };
+    }
+  }
+  if (champ === "couverture") {
+    if (a(/ardoise/)) return { c: { couverture: "ardoise" }, note: "" };
+    if (a(/bac|acier|tole/)) return { c: { couverture: "bac_acier" }, note: "" };
+    if (a(/zinc/)) return { c: { couverture: "zinc" }, note: "" };
+    if (a(/shingle|bardeau/)) return { c: { couverture: "shingle" }, note: "" };
+    if (a(/fibro/)) return { c: { couverture: "fibrociment" }, note: "" };
+    if (a(/tuile/) && a(/beton/)) return { c: { couverture: "tuile_beton" }, note: "" };
+    if (a(/tuile/)) return { c: { couverture: "tuile_terre" }, note: a(/terre|cuite/) ? "" : "Tuile sans autre précision : je retiens la tuile terre cuite, la plus lourde des deux. Corrige si c'est de la tuile béton." };
+  }
+  if (champ === "toiture") {
+    const isole = a(/carport|preau|auvent|ouvert/);
+    const unPan = a(/\b1 pan|un pan|mono|appentis|un seul pan/);
+    const deuxPans = a(/\b2 pans|deux pans|double/) || a(/ferme/);
+    if (isole || unPan || deuxPans) return { c: { toiture: (unPan ? "1_pan_" : "2_pans_") + (isole ? "isole" : "ferme") }, note: "" };
+  }
+  if (champ === "terrain") {
+    if (a(/centre[- ]?ville/)) return { c: { terrain: "IV" }, note: "" };
+    if (a(/\bmer\b|\blac\b|littoral|plan d.eau|bord de l.eau/)) return { c: { terrain: "0" }, note: "" };
+    if (a(/montagne|colline|relief|versant|crete|alpage/)) {
+      return { c: { terrain: "II" }, note: "« " + String(texte).trim() + " » : je retiens campagne dégagée (II) par prudence : peu d'obstacles, donc plus de vent. Sur une crête ou en haut de versant, le vent est encore plus fort : DEVIA ne calcule pas encore cet effet du relief. Corrige si le chantier est abrité (forêt, village)." };
+    }
+    if (a(/foret|\bbois\b|urbain|\bville\b|village|lotissement|zone (?:industrielle|artisanale)/)) return { c: { terrain: "IIIb" }, note: "" };
+    if (a(/bocage|haie/)) return { c: { terrain: "IIIa" }, note: "" };
+    if (a(/campagne|degage|plaine|champ|\bpre\b|rase/)) return { c: { terrain: "II" }, note: "" };
+  }
+  return { c: {}, note: "" };
 }
 
 // ============================================================
@@ -10322,18 +10418,29 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         if (blocs.length === 0) throw new Error("Je n'arrive pas à lire ce document. Essaie un PDF ou une image (JPG, PNG).");
       }
       msgs.push({ role: "user", content: blocs.length > 0 ? [...blocs, { type: "text", text: texteFinal }] : texteFinal });
-      const rep = await fetch("/api/chat", {
-        method: "POST", headers: await enTetesIA(),
-        // Mode standard : VIA prend le temps de reflechir (effort moyen) pour comprendre les mots du charpentier.
-        body: JSON.stringify({ model: "claude-sonnet-5", max_tokens: mode === "standard" ? 3000 : 1500, output_config: { effort: mode === "standard" ? "medium" : "low" }, system: VIA_SYSTEME, messages: msgs }),
-      });
-      if (rep.status === 429) throw new Error("VIA a atteint la limite d'usage pour le moment. Réessaie un peu plus tard.");
-      if (rep.status === 413) throw new Error("Le document est trop lourd pour VIA. Essaie une version plus légère ou une capture de la page utile.");
-      if (rep.ok === false) throw new Error("VIA ne répond pas (erreur " + rep.status + "). Réessaie dans un instant.");
-      const data = await rep.json();
+      // VIA = Claude Opus 5.5 : il reflechit avant chaque reponse (reflexion adaptative, toujours
+      // active ; effort moyen). Sa reflexion compte dans max_tokens, d ou 16 000. Si Opus ne repond
+      // pas (surcharge, erreur de l API), DEVIA repose la question une fois a Sonnet 5.
+      const appelVIA = async (modele) => {
+        const rep = await fetch("/api/chat", {
+          method: "POST", headers: await enTetesIA(),
+          body: JSON.stringify({ model: modele, max_tokens: 16000, output_config: { effort: "medium" }, system: VIA_SYSTEME, messages: msgs }),
+        });
+        if (rep.status === 429) throw new Error("VIA a atteint la limite d'usage pour le moment. Réessaie un peu plus tard.");
+        if (rep.status === 413) throw new Error("Le document est trop lourd pour VIA. Essaie une version plus légère ou une capture de la page utile.");
+        if (rep.ok === false) throw new Error("VIA ne répond pas (erreur " + rep.status + "). Réessaie dans un instant.");
+        return rep.json();
+      };
+      const sansTexte = (d) => (d === null || (typeof d === "object") === false || d.error || Array.isArray(d.content) === false || d.content.some((b) => b && b.type === "text" && b.text) === false);
+      let data = await appelVIA("claude-opus-5-5");
+      if (sansTexte(data)) {
+        console.warn("[DEVIA] VIA : Opus 5.5 sans réponse, relance sur Sonnet 5", data && data.error ? data.error : (data && data.stop_reason));
+        data = await appelVIA("claude-sonnet-5");
+      }
+      if (data && data.error) throw new Error("VIA ne répond pas (" + (data.error.message || data.error.type || "erreur") + "). Réessaie dans un instant.");
       const bloc = (data && Array.isArray(data.content)) ? data.content.find((b) => b && b.type === "text" && b.text) : null;
       const brut = bloc ? bloc.text : "";
-      const j = extraireJSONVIA(brut);
+      const j = lireReponseVIA(brut);
       const reponse = (j && typeof j.reponse === "string") ? j.reponse : (brut || "Je n'ai pas compris, peux-tu reformuler ?");
       const propositions = (j && Array.isArray(j.propositions)) ? j.propositions.filter((x) => typeof x === "string").slice(0, 3) : [];
       const changements = j ? nettoyerProjetVIA(j.projet) : {};
@@ -10348,6 +10455,20 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         setMetre(null); setMetreBrut(null);
       }
       const chChantier = j ? nettoyerChantierVIA(j.chantier) : {};
+      // Filet de securite : si VIA n a pas rempli le champ demande, DEVIA lit la reponse lui-meme.
+      let noteLocale = "", compriseParDEVIA = false;
+      const qEnCours = (mode === "standard") ? (chantier.question || "") : "";
+      if ((qEnCours === "") === false && (qEnCours === "element") === false && (qEnCours === "commune") === false) {
+        const duProjetQ = ficheDepuisProjet(changements);
+        const compris = (chChantier[qEnCours] === undefined) === false || (duProjetQ[qEnCours] === undefined) === false
+          || (qEnCours === "hauteur" && ((chChantier.hauteurSabliere === undefined) === false || (chChantier.largeur === undefined) === false));
+        if (compris === false) {
+          const loc = comprendreLocal(qEnCours, texte);
+          Object.keys(loc.c).forEach((k) => { chChantier[k] = loc.c[k]; });
+          noteLocale = loc.note;
+          compriseParDEVIA = Object.keys(loc.c).length > 0;
+        }
+      }
       // La commune est localisee AVANT d afficher la reponse : DEVIA annonce l altitude et les
       // zones dans la conversation, juste au-dessus de la question suivante de VIA.
       let nouveauLieu = lieu;
@@ -10375,9 +10496,11 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         if (elementChoisi) cartes.push({ role: "via", carte: "valide", champ: "element", titre: "Élément choisi", valeur: elementGEN(chElem.cat).label, texte: "Élément choisi : " + elementGEN(chElem.cat).label + "." });
         // Pendant la fiche, VIA ne parle que pour dire ce qu il faut preciser.
         montrerVia = ficheCompleteAvant || elementChoisi;
-        const precision = (j && typeof j.precision === "string") ? j.precision.trim() : "";
+        // Si DEVIA a compris seul la reponse, la demande de precision de VIA n a plus lieu d etre.
+        const precision = (j && typeof j.precision === "string" && compriseParDEVIA === false) ? j.precision.trim() : "";
         // La reflexion de VIA (comment elle a compris une reponse) suit les lignes validees.
-        const reflexion = (j && typeof j.reflexion === "string") ? j.reflexion.trim() : "";
+        const reflexionVIA = (j && typeof j.reflexion === "string") ? j.reflexion.trim() : "";
+        const reflexion = (reflexionVIA === "") ? noteLocale : reflexionVIA;
         if ((reflexion === "") === false) {
           const iCharges = cartes.findIndex((cc) => cc.carte === "charges");
           const noteVIA = { role: "via", carte: "reflexion", texte: reflexion };
@@ -10385,7 +10508,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         }
         if (montrerVia === false) {
           if ((precision === "") === false) cartes.push({ role: "via", texte: precision });
-          else if (r2.lignes.length === 0 && r2.questions.length === 0 && (r2.question === "") === false) {
+          else if (r2.lignes.length === 0 && r2.questions.length === 0 && (r2.question === "") === false && noteLocale === "") {
             cartes.push({ role: "via", carte: "question", champ: r2.question, texte: "Je n'ai pas bien compris. " + (FICHE_QUESTIONS[r2.question] || "") });
           }
         }
