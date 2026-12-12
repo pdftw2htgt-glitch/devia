@@ -9152,16 +9152,16 @@ const VIA_SYSTEME =
   "6. Pour une question de métier (DTU, assemblages, mise en oeuvre), réponds avec prudence et renvoie au texte officiel quand c'est une règle.\n" +
   "7. Tu ne donnes jamais de prix : l'Atelier ne chiffre pas.\n" +
   "8. Si le charpentier joint un plan, une photo ou un PDF, relève le type d'ouvrage, les dimensions, la pente et la commune, remplis projet avec ce que tu as lu, et dis en une phrase ce qui reste à confirmer. Ne devine jamais une cote illisible.\n" +
-  "9. MODE STANDARD (chantier) : la fiche chantier se remplit dans la conversation, une question à la fois. DEVIA affiche lui-même les questions (question_en_cours dans l'ETAT) et ce qui est validé ; ton rôle est de comprendre les réponses du charpentier. Remplis chantier (et commune) avec tout ce qu'il dit, même au-delà de la question posée ; la pente en degrés dans pente, ou en pourcentage dans pente_pourcent. Si une réponse est floue, ne remplis pas ce champ et dis en une phrase ce qu'il faut préciser. Ne pose pas les questions de la fiche et ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche. Quand il choisit un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul avec les chiffres de l'ETAT uniquement.\n" +
+  "9. MODE STANDARD (chantier) : la fiche chantier se remplit dans la conversation, une question à la fois. DEVIA affiche lui-même les questions (question_en_cours dans l'ETAT) et ce qui est validé ; ton seul rôle pendant la fiche est de comprendre ce que dit le charpentier et de remplir le champ chantier (et commune) avec TOUT ce qu'il donne, même au-delà de la question posée, même dans sa première description. Une maison, une charpente traditionnelle ou un garage : toiture 2_pans_ferme sauf s'il parle d'un seul pan ; un carport, un préau ou un auvent : toiture isolée. Une hauteur donnée sans autre précision pour un bâtiment (\"hauteur 4 m\") est la hauteur des murs : mets-la dans hauteur_sabliere, jamais dans hauteur. Les dimensions du bâtiment vont dans longueur et largeur. Tant que chantier_manquant n'est pas vide, reponse reste vide : ne pose aucune question, surtout pas sur les pièces. Si la réponse à question_en_cours est floue, mets dans precision une phrase qui dit ce qu'il faut préciser. Ne cite jamais toi-même l'altitude, les zones ou les charges : DEVIA les affiche. Quand la fiche est complète et qu'il choisit un élément, remplis element et demande ses cotes (chevron : longueur du pan, et la pente si elle diffère de celle du toit). Commente ensuite le calcul avec les chiffres de l'ETAT uniquement.\n" +
   "10. MODE AVANCE : remplis projet (structure complète) ; le charpentier la sort pièce par pièce (etape_en_cours) pour Cadwork.\n" +
   "TYPES (type_projet) : carport, charpente_trad, monopente, hangar, appentis, 4_pans, terrasse, etage, balcon, garde_corps. " +
   "Pour un carport : carport_pans vaut \"1\", \"2\" ou \"4\" ; carport_faitage est la position du faîtage en pourcentage de la largeur (25 à 75) pour un 2 pans.\n" +
   "COUVERTURES : tuile_terre, tuile_beton, ardoise, bac_acier, zinc, shingle, fibrociment. ESSENCES : sapin, epicea, douglas, chene, meleze.\n" +
   "Unités : longueur (le long du faîtage), largeur et hauteur (sous sablière) en mètres, pente en degrés, debord (dépassée de toiture) en mètres.\n" +
-  "CHANTIER (mode standard) : terrain \"0\" (bord de mer ou de lac), \"II\" (campagne dégagée), \"IIIa\" (bocage, haies), \"IIIb\" (zone urbaine, forêt) ou \"IV\" (centre-ville) ; hauteur au faîtage en m ; toiture \"2_pans_ferme\", \"1_pan_ferme\", \"2_pans_isole\" ou \"1_pan_isole\" (isolé = carport, préau, auvent ouvert) ; couverture ; pente (degrés) ou pente_pourcent ; exposition \"normal\", \"balaye\" ou \"abrite\" ; classe_service 1, 2 ou 3 ; usage \"courant\" ou \"agricole\". La commune va dans le champ commune.\n" +
+  "CHANTIER (mode standard) : terrain \"0\" (bord de mer ou de lac), \"II\" (campagne dégagée), \"IIIa\" (bocage, haies), \"IIIb\" (zone urbaine, forêt) ou \"IV\" (centre-ville) ; hauteur au faîtage en m (hauteur), hauteur des murs sous sablière en m (hauteur_sabliere), longueur et largeur du bâtiment en m ; toiture \"2_pans_ferme\", \"1_pan_ferme\", \"2_pans_isole\" ou \"1_pan_isole\" (isolé = carport, préau, auvent ouvert) ; couverture ; pente (degrés) ou pente_pourcent ; exposition \"normal\", \"balaye\" ou \"abrite\" ; classe_service 1, 2 ou 3 ; usage \"courant\" ou \"agricole\". La commune va dans le champ commune.\n" +
   "ELEMENT (mode standard) : categorie parmi Chevron, Panne, Panne faitiere, Sabliere, Arbaletrier, Entrait, Solive, Poutre porteuse, Poteau, Contrefiche, Lien ; longueur (m, longueur du pan pour un chevron, hauteur pour un poteau) ; pente (degrés) ; appuis (nombre) ; travees ; entraxe (m) ; surface (m², toit repris par un poteau) ; effort (kN, lien ou contrefiche) ; inclinaison (degrés) ; quantite.\n" +
   "REPONDS UNIQUEMENT avec un objet JSON, sans aucun texte autour :\n" +
-  "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"chantier\": {\"terrain\": \"IIIa\"} ou null, \"element\": {\"categorie\": \"Chevron\", \"longueur\": 4.5, \"pente\": 35} ou null, \"propositions\": [\"réponse courte\"]}\n" +
+  "{\"reponse\": \"ton message au charpentier\", \"projet\": {\"type_projet\": \"carport\", \"longueur\": 6} ou null, \"commune\": \"nom de la commune\" ou null, \"chantier\": {\"terrain\": \"IIIa\"} ou null, \"element\": {\"categorie\": \"Chevron\", \"longueur\": 4.5, \"pente\": 35} ou null, \"precision\": \"ce qu'il faut préciser\" ou null, \"propositions\": [\"réponse courte\"]}\n" +
   "propositions : de 0 à 3 réponses courtes (moins de 40 caractères) que le charpentier peut choisir d'un clic.";
 
 // Commune -> nom officiel, code INSEE, altitude et zone sismique (memes services que le formulaire).
@@ -9323,6 +9323,9 @@ function nettoyerChantierVIA(brut) {
   const cs = parseInt(brut.classe_service, 10);
   if (cs >= 1 && cs <= 3) c.classeService = cs;
   if (brut.usage === "courant" || brut.usage === "agricole") c.usage = brut.usage;
+  const hs = parseFloat(brut.hauteur_sabliere);
+  if (Number.isFinite(hs) && hs >= 1 && hs <= 30) c.hauteurSabliere = hs;
+  ["longueur", "largeur"].forEach((k) => { const v = parseFloat(brut[k]); if (Number.isFinite(v) && v >= 1 && v <= 60) c[k] = v; });
   return c;
 }
 const VIA_BORNES_ELEMENT = { longueur: [0.2, 30], pente: [0, 75], appuis: [2, 12], travees: [1, 8], entraxe: [0.2, 8], surface: [0.5, 300], effort: [0.1, 1000], inclinaison: [0, 90], quantite: [1, 1000] };
@@ -9397,12 +9400,44 @@ const CPNET_TOITURES = {
 // Espacement des chevrons par couverture (meme registre que le dessin).
 const CHEVRON_ENTRAXE = { tuile_terre: 0.5, tuile_beton: 0.45, ardoise: 0.45, bac_acier: 0.7, zinc: 0.6, shingle: 0.45, fibrociment: 0.9 };
 const COUVERTURES_LIB = { tuile_terre: "Tuile terre cuite", tuile_beton: "Tuile béton", ardoise: "Ardoise", bac_acier: "Bac acier", zinc: "Zinc", shingle: "Shingle", fibrociment: "Fibrociment" };
-const CHANTIER_DEFAUT = { terrain: "IIIa", hauteur: 6, toiture: "2_pans_ferme", couverture: "tuile_terre", pente: 35, exposition: "normal", classeService: 2, usage: "courant", connus: [], annonce: "", question: "" };
+const CHANTIER_DEFAUT = { terrain: "IIIa", hauteur: 6, toiture: "2_pans_ferme", couverture: "tuile_terre", pente: 35, exposition: "normal", classeService: 2, usage: "courant", connus: [], annonce: "", question: "", hauteurSabliere: 0, largeur: 0, longueur: 0, hauteurCalculee: false };
 // La fiche chantier que VIA remplit : ce qu il faut savoir avant de calculer une piece.
 const CHANTIER_QUESTIONS = [["commune", "la commune"], ["toiture", "le type de toiture"], ["couverture", "la couverture"], ["pente", "la pente"], ["hauteur", "la hauteur au faîtage"], ["terrain", "l'environnement (vent)"]];
 const CHANTIER_TOITURES_COURT = { "2_pans_ferme": "Fermé, 2 pans", "1_pan_ferme": "Fermé, 1 pan", "2_pans_isole": "Ouvert (carport), 2 pans", "1_pan_isole": "Ouvert (carport), 1 pan" };
 const CHANTIER_TERRAINS_COURT = { "0": "Bord de mer ou de lac", II: "Campagne dégagée", IIIa: "Bocage, haies", IIIb: "Zone urbaine, forêt", IV: "Centre-ville" };
 const SEISME_LIB = { "1": "très faible", "2": "faible", "3": "modérée", "4": "moyenne", "5": "forte" };
+// Hauteur au faitage deduite des murs, de la largeur et de la pente (DEVIA calcule, pas l IA).
+// 2 pans : murs + largeur/2 x tan(pente) ; 1 pan : murs + largeur x tan(pente).
+function completerFiche(ch) {
+  const c = { ...ch };
+  const connus = Array.isArray(c.connus) ? c.connus : [];
+  const hauteurDonnee = connus.indexOf("hauteur") >= 0 && (c.hauteurCalculee === true) === false;
+  const hs = Number(c.hauteurSabliere) || 0, lg = Number(c.largeur) || 0;
+  const pret = hs > 0 && lg > 0 && connus.indexOf("pente") >= 0 && connus.indexOf("toiture") >= 0;
+  if (hauteurDonnee === false && pret) {
+    const unPan = (c.toiture === "1_pan_ferme" || c.toiture === "1_pan_isole");
+    const portee = unPan ? lg : lg / 2;
+    c.hauteur = Math.round((hs + portee * Math.tan((Number(c.pente) || 0) * Math.PI / 180)) * 100) / 100;
+    c.hauteurCalculee = true;
+    if (connus.indexOf("hauteur") < 0) c.connus = [...connus, "hauteur"];
+  }
+  return c;
+}
+// Ce que VIA a range dans la structure (mode avance) sert aussi a la fiche.
+function ficheDepuisProjet(pr) {
+  const c = {};
+  if (pr === null || (typeof pr === "object") === false) return c;
+  const t = pr.type_projet;
+  if (t === "charpente_trad" || t === "4_pans" || t === "hangar") c.toiture = "2_pans_ferme";
+  else if (t === "monopente" || t === "appentis") c.toiture = "1_pan_ferme";
+  else if (t === "carport") c.toiture = (String(pr.carport_pans || "1") === "1") ? "1_pan_isole" : "2_pans_isole";
+  if (pr.pente > 0) c.pente = pr.pente;
+  if (pr.couverture) c.couverture = pr.couverture;
+  if (pr.hauteur > 0) c.hauteurSabliere = pr.hauteur;
+  if (pr.longueur > 0) c.longueur = pr.longueur;
+  if (pr.largeur > 0) c.largeur = pr.largeur;
+  return c;
+}
 function chantierManquant(ch, lieu) {
   const connus = (ch && Array.isArray(ch.connus)) ? ch.connus : [];
   return CHANTIER_QUESTIONS.filter((q) => (q[0] === "commune") ? (lieu === null) : (connus.indexOf(q[0]) < 0)).map((q) => q[0]);
@@ -9965,7 +10000,7 @@ const FICHE_QUESTIONS = {
   toiture: "Tu ne m'as pas donné de précision au niveau de la toiture : bâtiment fermé ou ouvert (carport, préau), à 1 ou 2 pans ?",
   couverture: "Quelle est la couverture ? Tuile terre cuite ou béton, ardoise, bac acier, zinc, shingle, fibrociment…",
   pente: "Quelle est la pente du toit, en degrés ou en % ?",
-  hauteur: "Quelle est la hauteur au faîtage, depuis le sol ?",
+  hauteur: "Quelle est la hauteur au faîtage, depuis le sol ? Tu peux aussi me donner la hauteur des murs et la largeur du bâtiment : je la calcule.",
   terrain: "Dernière question, pour le vent : le chantier est en bord de mer ou de lac, en campagne dégagée, dans un bocage avec haies, en zone urbaine ou en forêt, ou en centre-ville ?",
   element: "La fiche chantier est complète. Quel élément veux-tu dimensionner ? Chevron, panne, poteau, sablière, solive…",
 };
@@ -9981,7 +10016,14 @@ function valeurFiche(champ, ch) {
   if (champ === "toiture") return VENT_TOITURES[ch.toiture] || ch.toiture;
   if (champ === "couverture") return COUVERTURES_LIB[ch.couverture] || ch.couverture;
   if (champ === "pente") { const p = Number(ch.pente) || 0; return fmtCH(p, 1) + "° (" + fmtCH(Math.tan(p * Math.PI / 180) * 100, 0) + " %)"; }
-  if (champ === "hauteur") return fmtCH(Number(ch.hauteur) || 0, 2) + " m";
+  if (champ === "hauteur") {
+    const h = fmtCH(Number(ch.hauteur) || 0, 2) + " m";
+    if (ch.hauteurCalculee === true) {
+      const unPan = (ch.toiture === "1_pan_ferme" || ch.toiture === "1_pan_isole");
+      return h + " (" + fmtCH(ch.hauteurSabliere, 2) + " m sous sablière + " + fmtCH(unPan ? ch.largeur : ch.largeur / 2, 2) + " m × tan " + fmtCH(Number(ch.pente) || 0, 1) + "°)";
+    }
+    return h;
+  }
   if (champ === "terrain") return (CHANTIER_TERRAINS_COURT[ch.terrain] || ch.terrain) + " (catégorie " + ch.terrain + ")";
   if (champ === "exposition") return CHANTIER_EXPOSITIONS[ch.exposition] || ch.exposition;
   if (champ === "classeService") return CHANTIER_SERVICES[ch.classeService] || String(ch.classeService);
@@ -10022,7 +10064,11 @@ function suiteFiche(ancienCh, nouveauCh, ancienLieu, nouveauLieu, elemPresent) {
   const suivante = (manq.length > 0) ? manq[0] : (elemPresent ? "" : "element");
   const questions = [];
   if ((suivante === "") === false && (suivante === question) === false) {
-    questions.push({ role: "via", carte: "question", champ: suivante, texte: FICHE_QUESTIONS[suivante] });
+    let texteQ = FICHE_QUESTIONS[suivante];
+    if (suivante === "hauteur" && (Number(nouveauCh.hauteurSabliere) || 0) > 0 && ((Number(nouveauCh.largeur) || 0) > 0) === false) {
+      texteQ = "Tu m'as donné " + fmtCH(nouveauCh.hauteurSabliere, 2) + " m sous sablière : quelle est la largeur du bâtiment ? J'en déduis la hauteur au faîtage.";
+    }
+    questions.push({ role: "via", carte: "question", champ: suivante, texte: texteQ });
   }
   question = suivante;
   return { lignes: lignes, questions: questions, annonce: annonce, question: question };
@@ -10308,8 +10354,14 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       }
       const chElem = j ? nettoyerElementVIA(j.element) : null;
       let cartes = [], questionsSuivantes = [], montrerVia = true;
-      const nouveauCh = { ...chantier, ...chChantier, connus: ajouterConnus(chantier.connus, Object.keys(chChantier)) };
+      let nouveauCh = { ...chantier, ...chChantier, connus: ajouterConnus(chantier.connus, Object.keys(chChantier).filter((k) => ["toiture", "couverture", "pente", "hauteur", "terrain", "exposition", "classeService", "usage"].indexOf(k) >= 0)) };
       if (mode === "standard") {
+        // Ce que VIA a range dans la structure compte aussi (sans ecraser ce qu elle a mis dans la fiche).
+        const duProjet = ficheDepuisProjet(changements);
+        Object.keys(duProjet).forEach((k) => { if (chChantier[k] === undefined) nouveauCh[k] = duProjet[k]; });
+        nouveauCh.connus = ajouterConnus(nouveauCh.connus, Object.keys(duProjet).filter((k) => ["toiture", "couverture", "pente"].indexOf(k) >= 0 && chChantier[k] === undefined));
+        if ((chChantier.hauteur === undefined) === false) nouveauCh.hauteurCalculee = false;
+        nouveauCh = completerFiche(nouveauCh);
         // Pendant la fiche : les lignes validees et la question suivante remplacent le texte de VIA.
         // Il reste affiche quand rien n a avance (VIA dit ce qu il faut preciser) et apres la fiche.
         const ficheCompleteAvant = chantierManquant(chantier, lieu).length === 0;
@@ -10318,7 +10370,15 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
         cartes = r2.lignes; questionsSuivantes = r2.questions;
         nouveauCh.annonce = r2.annonce; nouveauCh.question = r2.question;
         if (elementChoisi) cartes.push({ role: "via", carte: "valide", champ: "element", titre: "Élément choisi", valeur: elementGEN(chElem.cat).label, texte: "Élément choisi : " + elementGEN(chElem.cat).label + "." });
-        montrerVia = (r2.lignes.length === 0) || ficheCompleteAvant || elementChoisi;
+        // Pendant la fiche, VIA ne parle que pour dire ce qu il faut preciser.
+        montrerVia = ficheCompleteAvant || elementChoisi;
+        const precision = (j && typeof j.precision === "string") ? j.precision.trim() : "";
+        if (montrerVia === false) {
+          if ((precision === "") === false) cartes.push({ role: "via", texte: precision });
+          else if (r2.lignes.length === 0 && r2.questions.length === 0 && (r2.question === "") === false) {
+            cartes.push({ role: "via", carte: "question", champ: r2.question, texte: "Je n'ai pas bien compris. " + (FICHE_QUESTIONS[r2.question] || "") });
+          }
+        }
         if (elementChoisi === false && (chChantier.pente === undefined) === false && elem && elementGEN(elem.cat).type === "rampant" && String(elem.pente) === String(chantier.pente)) setElem((pe) => ({ ...pe, pente: String(chChantier.pente) }));
         setChantier(nouveauCh);
       } else if (Object.keys(chChantier).length > 0 || (nouveauLieu === lieu) === false) {
@@ -10590,7 +10650,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const appliquerChampManuel = async (cle2, v) => {
     modifie.current = true;
     let nouveauLieu = lieu;
-    const nouveauCh = { ...chantier };
+    let nouveauCh = { ...chantier };
     if (cle2 === "commune") {
       const q = String(v || "").trim();
       if (q === "") return;
@@ -10601,6 +10661,8 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     } else {
       nouveauCh[cle2] = v;
       nouveauCh.connus = ajouterConnus(nouveauCh.connus, [cle2]);
+      if (cle2 === "hauteur") nouveauCh.hauteurCalculee = false;
+      nouveauCh = completerFiche(nouveauCh);
     }
     const r2 = suiteFiche(chantier, nouveauCh, lieu, nouveauLieu, (elem === null) === false);
     nouveauCh.annonce = r2.annonce; nouveauCh.question = r2.question;
