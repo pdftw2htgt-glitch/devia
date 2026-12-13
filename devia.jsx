@@ -7386,7 +7386,6 @@ const themes = {
     goldDark: "#d97706",
     btnPrimBg: "#f59e0b",
     btnPrimText: "#101113",
-    bgTexture: "repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 3px), repeating-linear-gradient(0deg, rgba(0,0,0,0.25) 0px, rgba(0,0,0,0.25) 1px, transparent 1px, transparent 7px)",
   },
   light: {
     bgRoot: "#e2e8f0",
@@ -14207,7 +14206,7 @@ const zoneInfo = commune ? getZone(commune, altitude, formZoneNeige, (addressDat
 // sont definis dynamiquement DANS DeviaMain selon themeMode (voir themes plus haut)
 
 return (
-<div style={{ minHeight: "100vh", background: t.bgRoot, backgroundImage: t.bgTexture || "none", color: t.textPrimary, fontFamily: "Inter, sans-serif", transition: "background 0.3s, color 0.3s" , overflowX: "hidden"}}>
+<div style={{ minHeight: "100vh", background: t.bgRoot, color: t.textPrimary, fontFamily: "Inter, sans-serif", transition: "background 0.3s, color 0.3s" , overflowX: "hidden"}}>
 <style>{`
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-feature-settings: "ss01", "cv11"; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; letter-spacing: -0.005em; }
