@@ -9862,69 +9862,48 @@ function elementCalcule(el, chantier, lieu, modif) {
   return r;
 }
 
-// Schema des charges : la piece, ses appuis, et chaque charge avec sa direction.
-// Charges verticales empilees au-dessus de la piece (G au plus pres, puis S, puis Q),
-// vent perpendiculaire : en pression au-dessus, en soulevement en pointille dessous.
-function SchemaCharges({ t, r }) {
-  const W = 560, H = 250;
-  const coul = COULEURS_CHARGES();
+// Une charge, un petit schema : la piece, ses appuis et les fleches de CETTE charge seule.
+// (13/12 : l ancien schema mettait toutes les charges sur le meme dessin, elles se montaient
+// dessus.) Vertical (G, S, Q) : fleches vers le bas. Vent en pression : vers la toiture.
+// Vent en soulevement : pointille, il tire la piece vers l exterieur.
+function SchemaUneCharge({ t, r, k, col }) {
+  const W = 240, H = 116, mx = 28, haut = 36, bas = 12;
   const rad = r.geo.beta * Math.PI / 180;
   const c = Math.cos(rad), s = Math.sin(rad);
-  const haut = 92, bas = 36, mx = 50;
-  const Lpx = Math.min((W - 2 * mx) / Math.max(c, 0.2), (H - 34 - haut - bas) / Math.max(s, 0.001));
-  const x0 = (W - Lpx * c) / 2, y0 = H - bas - ((H - 34 - haut - bas) - Lpx * s) / 2;
+  const zoneH = H - haut - bas;
+  const Lpx = Math.min((W - 2 * mx) / Math.max(c, 0.2), s > 0.001 ? zoneH / s : 1e6);
+  const x0 = (W - Lpx * c) / 2, y0 = haut + zoneH - (zoneH - Lpx * s) / 2;
   const x1 = x0 + Lpx * c, y1 = y0 - Lpx * s;
   const nx = -s, ny = -c;
-  const lin = r.lin;
-  const fleche = (xa, ya, xb, yb, col, pointille, key) => {
+  const fleche = (xa, ya, xb, yb, pointille, cle) => {
     const ang = Math.atan2(yb - ya, xb - xa);
-    const p1 = [xb - 6 * Math.cos(ang - 0.45), yb - 6 * Math.sin(ang - 0.45)];
-    const p2 = [xb - 6 * Math.cos(ang + 0.45), yb - 6 * Math.sin(ang + 0.45)];
+    const p1 = [xb - 5 * Math.cos(ang - 0.45), yb - 5 * Math.sin(ang - 0.45)];
+    const p2 = [xb - 5 * Math.cos(ang + 0.45), yb - 5 * Math.sin(ang + 0.45)];
     return (
-      <g key={key}>
+      <g key={cle}>
         <line x1={xa} y1={ya} x2={xb} y2={yb} stroke={col} strokeWidth={1.5} strokeDasharray={pointille ? "3 2" : undefined} />
         <path d={"M " + p1[0] + " " + p1[1] + " L " + xb + " " + yb + " L " + p2[0] + " " + p2[1]} fill="none" stroke={col} strokeWidth={1.5} />
       </g>
     );
   };
-  const surPiece = (k) => [x0 + (x1 - x0) * k + nx * 6, y0 + (y1 - y0) * k + ny * 6];
-  const vert = [];
-  if (lin.g > 0) vert.push({ k: "G", v: (lin.type === "rampant") ? Math.hypot(lin.g, lin.gPar) : lin.g, col: coul.G });
-  if (lin.s > 0) vert.push({ k: "S", v: (lin.type === "rampant") ? Math.hypot(lin.s, lin.sPar) : lin.s, col: coul.S });
-  if (lin.q > 0) vert.push({ k: "Q", v: lin.q, col: coul.Q });
-  const posV = [0.1, 0.3, 0.5, 0.7, 0.9], posW = [0.2, 0.4, 0.6, 0.8];
-  const dessins = [];
-  vert.forEach((b, i) => {
-    posV.forEach((k, j) => {
-      const p = surPiece(k);
-      const yb = p[1] - i * 26, ya = yb - 20;
-      dessins.push(fleche(p[0], ya, p[0], yb, b.col, false, b.k + j));
-    });
+  const dessins = [0.1, 0.3, 0.5, 0.7, 0.9].map((u, j) => {
+    const px = x0 + (x1 - x0) * u, py = y0 + (y1 - y0) * u;
+    if (k === "Wp") return fleche(px + nx * 30, py + ny * 30, px + nx * 5, py + ny * 5, false, j);
+    if (k === "Ws") return fleche(px + nx * 5, py + ny * 5, px + nx * 30, py + ny * 30, true, j);
+    return fleche(px, py - 32, px, py - 6, false, j);
   });
-  if (lin.wp > 0) posW.forEach((k, j) => { const p = surPiece(k); dessins.push(fleche(p[0] + nx * 26, p[1] + ny * 26, p[0] + nx * 2, p[1] + ny * 2, coul.Wp, false, "wp" + j)); });
-  if (lin.ws < 0) posW.forEach((k, j) => { const p = [x0 + (x1 - x0) * k - nx * 8, y0 + (y1 - y0) * k - ny * 8]; dessins.push(fleche(p[0], p[1], p[0] - nx * 24, p[1] - ny * 24, coul.Ws, true, "ws" + j)); });
-  const legende = vert.map((b) => ({ txt: b.k + " " + fmtCH(b.v, 2) + " kN/m, vertical", col: b.col }));
-  if (lin.wp > 0) legende.push({ txt: "W pression " + fmtCH(lin.wp, 2) + " kN/m ⊥", col: coul.Wp });
-  if (lin.ws < 0) legende.push({ txt: "W soulèvement " + fmtCH(Math.abs(lin.ws), 2) + " kN/m ⊥", col: coul.Ws });
   const appuis = [];
   for (let i = 0; i <= r.geo.n; i++) {
-    const k = i / r.geo.n;
-    const ax = x0 + (x1 - x0) * k, ay = y0 + (y1 - y0) * k + 5;
-    appuis.push(<path key={"a" + i} d={"M " + ax + " " + ay + " l -7 12 l 14 0 z"} fill="none" stroke={t.textMuted} strokeWidth={1.2} />);
+    const u = i / r.geo.n;
+    const ax = x0 + (x1 - x0) * u, ay = y0 + (y1 - y0) * u + 4;
+    appuis.push(<path key={"a" + i} d={"M " + ax + " " + ay + " l -5 9 l 10 0 z"} fill="none" stroke={t.textMuted} strokeWidth={1.1} />);
   }
   return (
-    <svg viewBox={"0 0 " + W + " " + H} role="img" aria-label={"Schéma des charges : " + legende.map((x) => x.txt).join(", ")} style={{ width: "100%", height: "auto", display: "block" }}>
-      {legende.map((x, i) => (
-        <g key={"l" + i}>
-          <rect x={12 + (i % 3) * 182} y={8 + Math.floor(i / 3) * 18} width={10} height={10} rx={2} fill={x.col} />
-          <text x={28 + (i % 3) * 182} y={17 + Math.floor(i / 3) * 18} fontSize="11.5" fill={t.textPrimary}>{x.txt}</text>
-        </g>
-      ))}
-      <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("rgba(251, 191, 36, 0.35)", "#fde68a")} strokeWidth={10} />
-      <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("#fbbf24", "#d97706")} strokeWidth={1.5} />
+    <svg viewBox={"0 0 " + W + " " + H} aria-hidden="true" style={{ width: "100%", height: "auto", display: "block" }}>
+      <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("rgba(251, 191, 36, 0.35)", "#fde68a")} strokeWidth={8} />
+      <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={cl("#fbbf24", "#d97706")} strokeWidth={1.4} />
       {appuis}
       {dessins}
-      <text x={(x0 + x1) / 2 - nx * 46} y={(y0 + y1) / 2 - ny * 46 + 4} fontSize="11" fill={t.textMuted} textAnchor="middle">{(r.geo.n > 1 ? r.geo.n + " travées de " : "portée ") + fmtCH(r.geo.portee, 2) + " m" + (r.geo.beta > 0 ? " · " + fmtCH(r.geo.beta, 0) + "°" : "")}</text>
     </svg>
   );
 }
@@ -10215,6 +10194,7 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
   const [vuePiece, setVuePiece] = useState("2d");
   const [espaceStd, setEspaceStd] = useState(false);
   const [menuEl, setMenuEl] = useState(false);
+  const [detailCalcul, setDetailCalcul] = useState(false); // detail du calcul replie
   const [communeSaisie, setCommuneSaisie] = useState("");
   const [cherche, setCherche] = useState(false);
   const finRef = useRef(null);
@@ -11018,16 +10998,6 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       </div>
     );
   };
-  const ligneVerif = (nom, formule, taux, detail) => (
-    <div key={nom} style={{ padding: "10px 0", borderTop: "1px solid " + t.cardBorder }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline" }}>
-        <span style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}>{nom}</span>
-        <span style={{ fontSize: 12, color: t.textMuted, textAlign: "right" }}>{detail}</span>
-      </div>
-      <div style={{ fontSize: 12.5, color: t.textSecondary, margin: "3px 0 6px", fontVariantNumeric: "tabular-nums" }}>{formule}</div>
-      {barre(taux)}
-    </div>
-  );
   const th = { textAlign: "left", fontSize: 11, color: t.textMuted, fontWeight: 600, padding: "6px 8px", borderBottom: "1px solid " + t.cardBorder, textTransform: "uppercase", letterSpacing: "0.03em" };
   const td = { fontSize: 12.5, color: t.textPrimary, padding: "7px 8px", borderBottom: "1px solid " + t.cardBorder, fontVariantNumeric: "tabular-nums" };
 
@@ -11055,12 +11025,47 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
       ) : null}
     </div>
   );
+  // ---------- Generateur (13/12) : 1 la piece, 2 ses cotes, 3 le resultat, 4 les charges,
+  // 5 le detail du calcul (replie). Tout est garde, mais une chose a la fois : le resultat et
+  // les boutons arrivent tout de suite apres les cotes, une charge = un petit schema.
+  const etapeGen = (num, txt, droite) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <span style={{ width: 22, height: 22, borderRadius: 11, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#92400e"), fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{num}</span>
+      <span style={{ fontSize: 12.5, fontWeight: 700, color: t.textPrimary, textTransform: "uppercase", letterSpacing: "0.05em" }}>{txt}</span>
+      {droite ? <span style={{ marginLeft: "auto", fontSize: 12.5, color: t.textMuted }}>{droite}</span> : null}
+    </div>
+  );
+  const blocGen = { display: "flex", flexDirection: "column", gap: 12, paddingBottom: 18, borderBottom: "1px solid " + t.cardBorder };
+  const verdictGen = (taux) => {
+    if (taux > 100) return ["Ne passe pas", cl("#f87171", "#b91c1c"), cl("rgba(248, 113, 113, 0.12)", "#fef2f2")];
+    if (taux > 85) return ["Tient, mais juste", cl("#fbbf24", "#92400e"), cl("rgba(245, 158, 11, 0.12)", "#fffbeb")];
+    return ["Tient", cl("#34d399", "#047857"), cl("rgba(52, 211, 153, 0.12)", "#ecfdf5")];
+  };
+  const verifSimple = (nom, sens, taux, chiffre) => (
+    <div key={nom} style={{ padding: "10px 12px", border: "1px solid " + t.cardBorder, borderRadius: 8, minWidth: 0, background: t.cardBg }}>
+      <div style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}>{nom}</div>
+      <div style={{ fontSize: 12, color: t.textMuted, margin: "2px 0 8px", lineHeight: 1.4 }}>{sens}</div>
+      {barre(taux)}
+      {chiffre ? <div style={{ fontSize: 12, color: t.textSecondary, marginTop: 6, fontVariantNumeric: "tabular-nums" }}>{chiffre}</div> : null}
+    </div>
+  );
+  const ligneFormule = (nom, formule, detail) => (
+    <div key={nom} style={{ padding: "8px 0", borderTop: "1px solid " + t.cardBorder }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: t.textPrimary }}>{nom}</span>
+        <span style={{ fontSize: 12, color: t.textMuted }}>{detail}</span>
+      </div>
+      <div style={{ fontSize: 12.5, color: t.textSecondary, marginTop: 3, fontVariantNumeric: "tabular-nums", lineHeight: 1.5 }}>{formule}</div>
+    </div>
+  );
+  const grilleGen = (min) => ({ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(" + min + "px, 1fr))", gap: 10 });
+
   const ongletCalcul = () => {
     if (elem === null || rCalc === null) {
       return (
-        <div style={{ padding: 16 }}>
-          <div style={{ fontSize: 14, color: t.textSecondary, marginBottom: 12 }}>Quel élément dimensionner ?</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
+        <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+          {etapeGen("1", "Quelle pièce ?")}
+          <div style={grilleGen(150)}>
             {ELEMENTS_GEN.map((x) => (
               <button key={x.id} type="button" onClick={() => choisirElement(x.id)} style={{ ...btnSecondary, padding: "14px 12px", fontSize: 14, textAlign: "left" }}>{x.label}</button>
             ))}
@@ -11072,128 +11077,188 @@ function AtelierVIA({ t, themeMode, cardStyle, btnPrimary, btnSecondary, userId,
     const sec = rCalc.dim ? rCalc.dim.conseillee : (rCalc.comp ? rCalc.comp.sec : null);
     const flexion = rCalc.dim ? true : false;
     const libE = e.libelleEntraxe || "Entraxe";
+    const portee = (geo.n > 1 ? geo.n + " travées de " : "portée ") + fmtCH(geo.portee, 2) + " m" + (geo.beta > 0 ? " · " + fmtCH(geo.beta, 0) + "°" : "");
+    const tauxMax = sec ? (flexion ? sec.tauxMax : Math.max(sec.t, rCalc.comp.ecrasement ? rCalc.comp.ecrasement.t : 0)) : 0;
+    const vd = verdictGen(tauxMax);
+    const lignesCharges = flexion ? [
+      ["G", "G · permanentes", rCalc.ch.G, rCalc.lin.g, "verticale ↓", coulCh.G, true, (rCalc.lin.type === "rampant") ? Math.hypot(rCalc.lin.g, rCalc.lin.gPar) : null],
+      ["S", "S · neige", rCalc.ch.sH, rCalc.lin.s, "verticale ↓", coulCh.S, rCalc.lin.s > 0, (rCalc.lin.type === "rampant") ? Math.hypot(rCalc.lin.s, rCalc.lin.sPar) : null],
+      ["Q", "Q · exploitation", rCalc.ch.Q || 0, rCalc.lin.q, "verticale ↓", coulCh.Q, rCalc.lin.q > 0, null],
+      ["Wp", "W · vent en pression", rCalc.ch.Wp, rCalc.lin.wp, "⊥ toiture, vers elle", coulCh.Wp, rCalc.lin.wp > 0, null],
+      ["Ws", "W · vent en soulèvement", rCalc.ch.Ws, rCalc.lin.ws, "⊥ toiture, l'arrache", coulCh.Ws, rCalc.lin.ws < 0, null],
+    ].filter((x) => x[6]) : [];
     return (
-      <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 14 }}>
-        {titreBloc("Les cotes de la pièce")}
-        <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12 }}>
-          {e.type === "rampant" ? champNum(e.id === "Chevron" ? "Longueur du pan (m)" : "Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
-          {e.type === "rampant" ? champNum("Pente (°)", elem.pente, (v) => majElem("pente", v)) : null}
-          {e.type === "rampant" ? champNum("Appuis (sablière, pannes…)", elem.appuis, (v) => majElem("appuis", v), "Vide : DEVIA en met un tous les 2,20 m au plus.", String(geo.n + 1)) : null}
-          {(e.type === "horizontal" || e.type === "plancher") ? champNum("Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
-          {(e.type === "horizontal" || e.type === "plancher") ? champNum("Travées", elem.travees, (v) => majElem("travees", v), "1 = posée sur 2 appuis") : null}
-          {(e.type === "poteau") ? champNum("Hauteur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
-          {(e.type === "poteau") ? champNum("Surface de toit reprise, en plan (m²)", elem.surface, (v) => majElem("surface", v)) : null}
-          {(e.type === "effort") ? champNum("Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
-          {(e.type === "effort") ? champNum("Inclinaison (°)", elem.inclinaison, (v) => majElem("inclinaison", v)) : null}
-          {(e.type === "effort") ? champNum("Effort de compression (kN, ELU)", elem.effort, (v) => majElem("effort", v), "Issu de ton calcul de contreventement.") : null}
-          {(e.type === "rampant" || e.type === "horizontal" || e.type === "plancher") ? champNum(libE + " (m)", elem.entraxe, (v) => majElem("entraxe", v)) : null}
-          {(e.type === "rampant" || e.type === "horizontal" || e.type === "plancher") ? champNum("Largeur d'appui (mm)", elem.appui, (v) => majElem("appui", v), "Largeur de la pièce qui la porte.") : null}
-          {champNum("Quantité", elem.quantite, (v) => majElem("quantite", v))}
+      <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ ...blocGen, gap: 8 }}>
+          {etapeGen("1", "La pièce", null)}
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span style={{ fontSize: 18, fontWeight: 700, color: t.textPrimary }}>{e.label}</span>
+            <button type="button" onClick={() => setMenuEl(true)} style={{ ...btnSecondary, padding: "6px 12px", fontSize: 12.5, marginLeft: "auto" }}>Changer de pièce</button>
+          </div>
         </div>
-        {e.note ? <div style={{ fontSize: 12.5, color: cl("#fcd34d", "#92400e") }}>{e.note}</div> : null}
+
+        <div style={blocGen}>
+          {etapeGen("2", "Ses cotes")}
+          <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12, alignItems: "start" }}>
+            {e.type === "rampant" ? champNum(e.id === "Chevron" ? "Longueur du pan (m)" : "Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+            {e.type === "rampant" ? champNum("Pente (°)", elem.pente, (v) => majElem("pente", v)) : null}
+            {e.type === "rampant" ? champNum("Appuis (sablière, pannes…)", elem.appuis, (v) => majElem("appuis", v), "Vide : DEVIA en met un tous les 2,20 m au plus.", String(geo.n + 1)) : null}
+            {(e.type === "horizontal" || e.type === "plancher") ? champNum("Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+            {(e.type === "horizontal" || e.type === "plancher") ? champNum("Travées", elem.travees, (v) => majElem("travees", v), "1 = posée sur 2 appuis") : null}
+            {(e.type === "poteau") ? champNum("Hauteur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+            {(e.type === "poteau") ? champNum("Surface de toit reprise, en plan (m²)", elem.surface, (v) => majElem("surface", v)) : null}
+            {(e.type === "effort") ? champNum("Longueur (m)", elem.longueur, (v) => majElem("longueur", v)) : null}
+            {(e.type === "effort") ? champNum("Inclinaison (°)", elem.inclinaison, (v) => majElem("inclinaison", v)) : null}
+            {(e.type === "effort") ? champNum("Effort de compression (kN, ELU)", elem.effort, (v) => majElem("effort", v), "Issu de ton calcul de contreventement.") : null}
+            {(e.type === "rampant" || e.type === "horizontal" || e.type === "plancher") ? champNum(libE + " (m)", elem.entraxe, (v) => majElem("entraxe", v)) : null}
+            {(e.type === "rampant" || e.type === "horizontal" || e.type === "plancher") ? champNum("Largeur d'appui (mm)", elem.appui, (v) => majElem("appui", v), "Largeur de la pièce qui la porte.") : null}
+            {champNum("Quantité", elem.quantite, (v) => majElem("quantite", v))}
+          </div>
+          {e.note ? <div style={{ fontSize: 12.5, color: cl("#fcd34d", "#92400e"), lineHeight: 1.5 }}>{e.note}</div> : null}
+        </div>
+
         {rCalc.manque ? (
-          <div role="status" style={{ fontSize: 13.5, lineHeight: 1.55, color: cl("#fcd34d", "#92400e"), background: cl("rgba(245, 158, 11, 0.08)", "#fffbeb"), border: "1px solid " + cl("rgba(245, 158, 11, 0.3)", "#fde68a"), borderRadius: 8, padding: "10px 12px" }}>{rCalc.manque}</div>
+          <div style={blocGen}>
+            {etapeGen("3", "Le résultat")}
+            <div role="status" style={{ fontSize: 13.5, lineHeight: 1.55, color: cl("#fcd34d", "#92400e"), background: cl("rgba(245, 158, 11, 0.08)", "#fffbeb"), border: "1px solid " + cl("rgba(245, 158, 11, 0.3)", "#fde68a"), borderRadius: 8, padding: "10px 12px" }}>{rCalc.manque}</div>
+          </div>
         ) : (
           <>
-            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
-              <div>
-                <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Section dimensionnée</div>
-                <div style={{ fontSize: 28, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums" }}>{sec.b + " × " + sec.h + " mm"}</div>
-                <div style={{ fontSize: 13, color: t.textSecondary }}>{sec.classe + " · taux maxi " + fmtCH(flexion ? sec.tauxMax : Math.max(sec.t, rCalc.comp.ecrasement ? rCalc.comp.ecrasement.t : 0), 0) + " % · Eurocode 5, à valider"}</div>
-                {flexion && rCalc.dim.releve ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 3 }}>{"Relevée au plancher métier de DEVIA (" + rCalc.dim.minimum[0] + " × " + rCalc.dim.minimum[1] + " minimum) ; le calcul seul donnait " + rCalc.dim.mini.b + " × " + rCalc.dim.mini.h + " " + rCalc.dim.mini.classe + "."}</div> : null}
-                {flexion && rCalc.dim.regionale ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 3 }}>Section habituelle de montagne, vérifiée au calcul.</div> : null}
-                {rCalc.comp && rCalc.comp.releve ? <div style={{ fontSize: 12.5, color: t.textMuted, marginTop: 3 }}>{"Relevée au plancher métier ; le calcul seul donnait " + rCalc.comp.mini.b + " × " + rCalc.comp.mini.h + "."}</div> : null}
-              </div>
-              {modifCharges ? <span style={{ fontSize: 12, fontWeight: 600, color: cl("#fcd34d", "#92400e"), border: "1px solid " + cl("rgba(245, 158, 11, 0.4)", "#fcd34d"), borderRadius: 4, padding: "3px 8px" }}>Charges modifiées</span> : null}
-            </div>
-
-            {titreBloc("Le calcul")}
-            {flexion ? (
-              <>
-                <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 8 }}><SchemaCharges t={t} r={rCalc} /></div>
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                    <thead><tr><th style={th}>Charge</th><th style={th}>Sur le toit</th><th style={th}>Sur la pièce, ⊥</th><th style={th}>Direction</th></tr></thead>
-                    <tbody>
-                      {[
-                        ["G permanentes", rCalc.ch.G, rCalc.lin.g, "verticale ↓", coulCh.G, true],
-                        ["S neige", rCalc.ch.sH, rCalc.lin.s, "verticale ↓", coulCh.S, rCalc.lin.s > 0],
-                        ["Q exploitation", rCalc.ch.Q || 0, rCalc.lin.q, "verticale ↓", coulCh.Q, rCalc.lin.q > 0],
-                        ["W pression", rCalc.ch.Wp, rCalc.lin.wp, "⊥ toiture, vers elle", coulCh.Wp, rCalc.lin.wp > 0],
-                        ["W soulèvement", rCalc.ch.Ws, rCalc.lin.ws, "⊥ toiture, l'arrache", coulCh.Ws, rCalc.lin.ws < 0],
-                      ].filter((r2) => r2[5]).map((r2) => (
-                        <tr key={r2[0]}>
-                          <td style={{ ...td, fontWeight: 600 }}><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: r2[4], marginRight: 6 }} />{r2[0]}</td>
-                          <td style={td}>{fmtCH(r2[1], 2) + " kN/m²" + (r2[0] === "S neige" ? " en plan" : "")}</td>
-                          <td style={td}>{fmtCH(r2[2], 3) + " kN/m"}</td>
-                          <td style={{ ...td, color: t.textMuted }}>{r2[3]}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.5 }}>
-                  {"Largeur reprise " + fmtCH(geo.e, 2) + " m. " + (rCalc.lin.type === "rampant" ? "Pièce inclinée à " + fmtCH(geo.beta, 1) + "° : seule la part perpendiculaire des charges verticales la fait fléchir (G × cos α, S × cos² α) ; la part le long de la pièce (" + fmtCH(rCalc.lin.gPar + rCalc.lin.sPar, 2) + " kN/m) descend vers l'appui bas." : (rCalc.lin.type === "horizontal" ? "Pièce horizontale : le vent compte pour sa part verticale (× cos " + fmtCH(rCalc.base.pente, 0) + "°)." : "Plancher : charges d'habitation (catégorie A)."))}
-                </div>
-                <div style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                    <thead><tr><th style={th}>Combinaison ELU</th><th style={th}>q ⊥</th><th style={th}>kmod</th><th style={th}>Flexion</th><th style={th}>Cisaill.</th><th style={th}>Appui</th></tr></thead>
-                    <tbody>
-                      {sec.combos.map((co) => (
-                        <tr key={co.nom}>
-                          <td style={{ ...td, fontWeight: 600 }}>{co.nom}</td>
-                          <td style={td}>{fmtCH(co.q, 3) + " kN/m"}</td>
-                          <td style={td}>{fmtCH(co.kmod, 2)}</td>
-                          <td style={td}>{fmtCH(co.flexion.t, 0) + " %"}</td>
-                          <td style={td}>{fmtCH(co.cisaillement.t, 0) + " %"}</td>
-                          <td style={td}>{co.appui ? fmtCH(co.appui.t, 0) + " %" : "-"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div>
-                  {ligneVerif("Flexion", "σm,d = " + fmtCH(sec.flexion.s, 2) + " MPa ≤ fm,d = " + fmtCH(sec.flexion.f, 2) + " MPa (M = " + fmtCH(sec.flexion.M, 2) + " kN·m)", sec.flexion.t, sec.flexion.combo)}
-                  {ligneVerif("Cisaillement", "τd = 1,5 V / (kcr b h) = " + fmtCH(sec.cisaillement.s, 2) + " MPa ≤ fv,d = " + fmtCH(sec.cisaillement.f, 2) + " MPa (V = " + fmtCH(sec.cisaillement.V, 2) + " kN)", sec.cisaillement.t, sec.cisaillement.combo)}
-                  {sec.appui ? ligneVerif("Écrasement aux appuis", "σc,90,d = R / (b × " + fmtCH(geo.appui + 30, 0) + " mm) = " + fmtCH(sec.appui.s, 2) + " MPa ≤ kc,90 fc,90,d = " + fmtCH(sec.appui.f, 2) + " MPa (R = " + fmtCH(sec.appui.R, 2) + " kN)", sec.appui.t, sec.appui.combo) : null}
-                  {ligneVerif("Flèche instantanée", "w = " + fmtCH(sec.fleche.inst, 1) + " mm ≤ L/" + sec.fleche.instDiv + " = " + fmtCH(sec.fleche.instLim, 1) + " mm", sec.fleche.tInst, "charge variable seule")}
-                  {ligneVerif("Flèche finale", "w = " + fmtCH(sec.fleche.fin, 1) + " mm ≤ L/" + sec.fleche.finDiv + " = " + fmtCH(sec.fleche.finLim, 1) + " mm (fluage kdef " + fmtCH(sec.fleche.kdef, 1) + ")", sec.fleche.tFin, "G + variable")}
-                  <div style={{ padding: "10px 0", borderTop: "1px solid " + t.cardBorder, fontSize: 13, color: t.textPrimary }}>
-                    <span style={{ fontWeight: 600 }}>Vent, soulèvement : </span>
-                    {sec.arrachement > 0 ? ("le vent l'emporte sur le poids, " + fmtCH(sec.arrachement, 2) + " kN d'arrachement à l'appui le plus chargé, à reprendre par la fixation.") : "le poids reste plus fort que le vent, pas d'arrachement."}
+            <div style={blocGen}>
+              {etapeGen("3", "Le résultat")}
+              <div style={{ border: "1px solid " + t.cardBorder, borderRadius: 10, padding: 14, background: cl("rgba(255,255,255,0.03)", "#f8fafc"), display: "flex", flexDirection: "column", gap: 12 }}>
+                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                  <div>
+                    <div style={{ fontSize: 11.5, color: t.textMuted, textTransform: "uppercase", letterSpacing: "0.05em" }}>Section retenue</div>
+                    <div style={{ fontSize: 30, fontWeight: 700, color: t.textPrimary, fontVariantNumeric: "tabular-nums", lineHeight: 1.15 }}>{sec.b + " × " + sec.h + " mm"}</div>
+                    <div style={{ fontSize: 13, color: t.textSecondary }}>{sec.classe + " · Eurocode 5, à valider"}</div>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 6 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, color: vd[1], background: vd[2], borderRadius: 6, padding: "5px 10px" }}>{vd[0] + " · " + fmtCH(tauxMax, 0) + " % de sa capacité"}</span>
+                    {modifCharges ? <span style={{ fontSize: 12, fontWeight: 600, color: cl("#fcd34d", "#92400e"), border: "1px solid " + cl("rgba(245, 158, 11, 0.4)", "#fcd34d"), borderRadius: 4, padding: "3px 8px" }}>Charges modifiées</span> : null}
                   </div>
                 </div>
-                <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 8 }}><SchemaFlexion t={t} res={sec} /></div>
-                <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.55 }}>
-                  {(geo.n >= 2 ? "Poutre continue sur " + (geo.n + 1) + " appuis : M = qL²/8, V = 0,625 qL, R = 1,25 qL. " : "Poutre sur 2 appuis : M = qL²/8, V = R = qL/2. ") + "Flèche de la travée isolée (côté sûr). γM 1,3 ; kmod selon la durée de la charge la plus courte ; classe de service " + rCalc.cs + " ; kcr 0,67 ; kc,90 1,0 ; appui efficace + 30 mm. Valeurs EN 338 (fv,k, fc,90,k) et vérifications cisaillement, appui et vent : nouvelles dans DEVIA, à faire valider."}
-                </div>
-              </>
-            ) : (
-              <div>
-                {ligneVerif("Compression et flambement", rCalc.comp.detail + " = " + fmtCH(rCalc.comp.N, 1) + " kN · λ " + fmtCH(sec.lambda, 0) + ", kc " + fmtCH(sec.kc, 2) + ", flambement sur " + fmtCH(geo.L, 2) + " m (k = 1)", sec.t, "kmod 0,6 (côté sûr)")}
-                {rCalc.comp.ecrasement ? ligneVerif("Écrasement de la pièce d'appui", "σc,90,d = N / (" + sec.b + " × " + sec.h + ") = " + fmtCH(rCalc.comp.ecrasement.s, 2) + " MPa ≤ " + fmtCH(rCalc.comp.ecrasement.f, 2) + " MPa", rCalc.comp.ecrasement.t, "sablière ou semelle sous le poteau") : null}
-                <div style={{ padding: "10px 0", borderTop: "1px solid " + t.cardBorder, fontSize: 12.5, color: t.textMuted }}>Charge le long de la pièce (compression). Vent sur le poteau (flexion composée) : pas encore calculé par DEVIA.</div>
-              </div>
-            )}
-
-            {refus ? (
-              <div style={{ border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}>Modifier les charges (kN/m²)</div>
-                <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
-                  {champNum("G", saisieCharges.G || "", (v) => appliquerCharges("G", v))}
-                  {champNum("S en plan", saisieCharges.sH || "", (v) => appliquerCharges("sH", v))}
-                  {champNum("W pression", saisieCharges.Wp || "", (v) => appliquerCharges("Wp", v))}
-                  {champNum("W soulèv.", saisieCharges.Ws || "", (v) => appliquerCharges("Ws", v))}
-                  {champNum("Q", saisieCharges.Q || "", (v) => appliquerCharges("Q", v))}
+                {flexion && rCalc.dim.releve ? <div style={{ fontSize: 12.5, color: t.textMuted, lineHeight: 1.5 }}>{"Relevée au plancher métier de DEVIA (" + rCalc.dim.minimum[0] + " × " + rCalc.dim.minimum[1] + " minimum) ; le calcul seul donnait " + rCalc.dim.mini.b + " × " + rCalc.dim.mini.h + " " + rCalc.dim.mini.classe + "."}</div> : null}
+                {flexion && rCalc.dim.regionale ? <div style={{ fontSize: 12.5, color: t.textMuted }}>Section habituelle de montagne, vérifiée au calcul.</div> : null}
+                {rCalc.comp && rCalc.comp.releve ? <div style={{ fontSize: 12.5, color: t.textMuted }}>{"Relevée au plancher métier ; le calcul seul donnait " + rCalc.comp.mini.b + " × " + rCalc.comp.mini.h + "."}</div> : null}
+                {flexion ? (
+                  <div style={grilleGen(190)}>
+                    {verifSimple("Flexion", "La pièce plie sous la charge.", sec.flexion.t, "M = " + fmtCH(sec.flexion.M, 2) + " kN·m")}
+                    {verifSimple("Cisaillement", "L'effort tranchant, près des appuis.", sec.cisaillement.t, "V = " + fmtCH(sec.cisaillement.V, 2) + " kN")}
+                    {sec.appui ? verifSimple("Écrasement aux appuis", "Le bois s'écrase sur la pièce qui le porte.", sec.appui.t, "R = " + fmtCH(sec.appui.R, 2) + " kN") : null}
+                    {verifSimple("Flèche instantanée", "Elle fléchit sous la neige ou le vent.", sec.fleche.tInst, fmtCH(sec.fleche.inst, 1) + " mm pour " + fmtCH(sec.fleche.instLim, 1) + " mm permis (L/" + sec.fleche.instDiv + ")")}
+                    {verifSimple("Flèche finale", "Elle fléchit avec le temps (fluage compris).", sec.fleche.tFin, fmtCH(sec.fleche.fin, 1) + " mm pour " + fmtCH(sec.fleche.finLim, 1) + " mm permis (L/" + sec.fleche.finDiv + ")")}
+                  </div>
+                ) : (
+                  <div style={grilleGen(190)}>
+                    {verifSimple("Compression et flambement", "La pièce flambe-t-elle sous la charge ?", sec.t, "N = " + fmtCH(rCalc.comp.N, 1) + " kN · flambement sur " + fmtCH(geo.L, 2) + " m")}
+                    {rCalc.comp.ecrasement ? verifSimple("Écrasement de la pièce d'appui", "La sablière ou la semelle s'écrase dessous.", rCalc.comp.ecrasement.t, fmtCH(rCalc.comp.ecrasement.s, 2) + " MPa pour " + fmtCH(rCalc.comp.ecrasement.f, 2) + " MPa permis") : null}
+                  </div>
+                )}
+                <div style={{ fontSize: 13, color: t.textPrimary, lineHeight: 1.5 }}>
+                  {flexion ? (
+                    <><span style={{ fontWeight: 600 }}>Vent, soulèvement : </span>{sec.arrachement > 0 ? ("le vent l'emporte sur le poids, " + fmtCH(sec.arrachement, 2) + " kN d'arrachement à l'appui le plus chargé, à reprendre par la fixation.") : "le poids reste plus fort que le vent, pas d'arrachement."}</>
+                  ) : <span style={{ color: t.textMuted, fontSize: 12.5 }}>Vent sur le poteau (flexion composée) : pas encore calculé par DEVIA.</span>}
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button type="button" onClick={() => { setModifCharges(null); setRefus(false); }} style={{ ...btnSecondary, padding: "8px 12px", fontSize: 13 }}>Reprendre les charges du chantier</button>
+                  <button type="button" onClick={accepterCalcul} style={{ ...btnPrimary, padding: "10px 16px", fontSize: 13.5 }}>Accepter le calcul</button>
+                  {(refus || e.type === "effort") ? null : <button type="button" onClick={ouvrirRefus} style={{ ...btnSecondary, padding: "10px 16px", fontSize: 13.5 }}>Refuser et modifier les charges</button>}
                 </div>
+                {refus ? (
+                  <div style={{ borderTop: "1px solid " + t.cardBorder, paddingTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: t.textPrimary }}>Modifier les charges (kN/m²)</div>
+                    <div className="devia-grille-4" style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
+                      {champNum("G", saisieCharges.G || "", (v) => appliquerCharges("G", v))}
+                      {champNum("S en plan", saisieCharges.sH || "", (v) => appliquerCharges("sH", v))}
+                      {champNum("W pression", saisieCharges.Wp || "", (v) => appliquerCharges("Wp", v))}
+                      {champNum("W soulèv.", saisieCharges.Ws || "", (v) => appliquerCharges("Ws", v))}
+                      {champNum("Q", saisieCharges.Q || "", (v) => appliquerCharges("Q", v))}
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button type="button" onClick={() => { setModifCharges(null); setRefus(false); }} style={{ ...btnSecondary, padding: "8px 12px", fontSize: 13 }}>Reprendre les charges du chantier</button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" onClick={accepterCalcul} style={{ ...btnPrimary, padding: "10px 16px", fontSize: 13.5 }}>Accepter le calcul</button>
-              {(refus || e.type === "effort") ? null : <button type="button" onClick={ouvrirRefus} style={{ ...btnSecondary, padding: "10px 16px", fontSize: 13.5 }}>Refuser et modifier les charges</button>}
+            </div>
+
+            <div style={blocGen}>
+              {etapeGen("4", flexion ? "Les charges sur la pièce" : "L'effort dans la pièce", flexion ? portee : null)}
+              {flexion ? (
+                <>
+                  <div style={grilleGen(210)}>
+                    {lignesCharges.map((x) => (
+                      <div key={x[0]} style={{ border: "1px solid " + t.cardBorder, borderRadius: 8, padding: "10px 12px", minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <span style={{ width: 9, height: 9, borderRadius: 2, background: x[5], flexShrink: 0 }} />
+                          <span style={{ fontSize: 13, fontWeight: 600, color: t.textPrimary }}>{x[1]}</span>
+                          <span style={{ fontSize: 11.5, color: t.textMuted, marginLeft: "auto" }}>{x[4]}</span>
+                        </div>
+                        <SchemaUneCharge t={t} r={rCalc} k={x[0]} col={x[5]} />
+                        <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 10, rowGap: 2, fontSize: 12, fontVariantNumeric: "tabular-nums" }}>
+                          <span style={{ color: t.textMuted }}>Sur le toit</span><span style={{ color: t.textPrimary, textAlign: "right" }}>{fmtCH(x[2], 2) + " kN/m²" + (x[0] === "S" ? " en plan" : "")}</span>
+                          {x[7] === null ? null : <><span style={{ color: t.textMuted }}>Sur la pièce, vertical</span><span style={{ color: t.textPrimary, textAlign: "right" }}>{fmtCH(x[7], 2) + " kN/m"}</span></>}
+                          <span style={{ color: t.textMuted }}>Sur la pièce, ⊥</span><span style={{ color: t.textPrimary, textAlign: "right", fontWeight: 600 }}>{fmtCH(x[3], 3) + " kN/m"}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.5 }}>
+                    {"Largeur reprise " + fmtCH(geo.e, 2) + " m. " + (rCalc.lin.type === "rampant" ? "Pièce inclinée à " + fmtCH(geo.beta, 1) + "° : seule la part perpendiculaire des charges verticales la fait fléchir (G × cos α, S × cos² α) ; la part le long de la pièce (" + fmtCH(rCalc.lin.gPar + rCalc.lin.sPar, 2) + " kN/m) descend vers l'appui bas." : (rCalc.lin.type === "horizontal" ? "Pièce horizontale : le vent compte pour sa part verticale (× cos " + fmtCH(rCalc.base.pente, 0) + "°)." : "Plancher : charges d'habitation (catégorie A)."))}
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: 13, color: t.textPrimary, lineHeight: 1.55, fontVariantNumeric: "tabular-nums" }}>
+                  {rCalc.comp.detail + " = " + fmtCH(rCalc.comp.N, 1) + " kN"}
+                  <div style={{ fontSize: 12, color: t.textMuted, marginTop: 4 }}>Charge le long de la pièce (compression).</div>
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <button type="button" onClick={() => setDetailCalcul(detailCalcul === false)} aria-expanded={detailCalcul}
+                style={{ ...btnSecondary, padding: "10px 12px", fontSize: 13, display: "flex", alignItems: "center", gap: 10, textAlign: "left" }}>
+                <span style={{ width: 22, height: 22, borderRadius: 11, background: cl("rgba(245, 158, 11, 0.15)", "#fef3c7"), color: cl("#fbbf24", "#92400e"), fontSize: 12, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>5</span>
+                <span style={{ flex: 1, fontWeight: 600 }}>{"Détail du calcul" + (flexion ? " : combinaisons ELU, formules, moment et déformée" : " : formules")}</span>
+                <span aria-hidden="true">{detailCalcul ? "▴" : "▾"}</span>
+              </button>
+              {detailCalcul ? (flexion ? (
+                <>
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                      <thead><tr><th style={th}>Combinaison ELU</th><th style={th}>q ⊥</th><th style={th}>kmod</th><th style={th}>Flexion</th><th style={th}>Cisaill.</th><th style={th}>Appui</th></tr></thead>
+                      <tbody>
+                        {sec.combos.map((co) => (
+                          <tr key={co.nom}>
+                            <td style={{ ...td, fontWeight: 600 }}>{co.nom}</td>
+                            <td style={td}>{fmtCH(co.q, 3) + " kN/m"}</td>
+                            <td style={td}>{fmtCH(co.kmod, 2)}</td>
+                            <td style={td}>{fmtCH(co.flexion.t, 0) + " %"}</td>
+                            <td style={td}>{fmtCH(co.cisaillement.t, 0) + " %"}</td>
+                            <td style={td}>{co.appui ? fmtCH(co.appui.t, 0) + " %" : "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div>
+                    {ligneFormule("Flexion", "σm,d = " + fmtCH(sec.flexion.s, 2) + " MPa ≤ fm,d = " + fmtCH(sec.flexion.f, 2) + " MPa (M = " + fmtCH(sec.flexion.M, 2) + " kN·m) · " + fmtCH(sec.flexion.t, 0) + " %", sec.flexion.combo)}
+                    {ligneFormule("Cisaillement", "τd = 1,5 V / (kcr b h) = " + fmtCH(sec.cisaillement.s, 2) + " MPa ≤ fv,d = " + fmtCH(sec.cisaillement.f, 2) + " MPa (V = " + fmtCH(sec.cisaillement.V, 2) + " kN) · " + fmtCH(sec.cisaillement.t, 0) + " %", sec.cisaillement.combo)}
+                    {sec.appui ? ligneFormule("Écrasement aux appuis", "σc,90,d = R / (b × " + fmtCH(geo.appui + 30, 0) + " mm) = " + fmtCH(sec.appui.s, 2) + " MPa ≤ kc,90 fc,90,d = " + fmtCH(sec.appui.f, 2) + " MPa (R = " + fmtCH(sec.appui.R, 2) + " kN) · " + fmtCH(sec.appui.t, 0) + " %", sec.appui.combo) : null}
+                    {ligneFormule("Flèche instantanée", "w = " + fmtCH(sec.fleche.inst, 1) + " mm ≤ L/" + sec.fleche.instDiv + " = " + fmtCH(sec.fleche.instLim, 1) + " mm · " + fmtCH(sec.fleche.tInst, 0) + " %", "charge variable seule")}
+                    {ligneFormule("Flèche finale", "w = " + fmtCH(sec.fleche.fin, 1) + " mm ≤ L/" + sec.fleche.finDiv + " = " + fmtCH(sec.fleche.finLim, 1) + " mm (fluage kdef " + fmtCH(sec.fleche.kdef, 1) + ") · " + fmtCH(sec.fleche.tFin, 0) + " %", "G + variable")}
+                  </div>
+                  <div style={{ background: cl("rgba(255,255,255,0.03)", "#f8fafc"), border: "1px solid " + t.cardBorder, borderRadius: 8, padding: 8 }}><SchemaFlexion t={t} res={sec} /></div>
+                  <div style={{ fontSize: 12, color: t.textMuted, lineHeight: 1.55 }}>
+                    {(geo.n >= 2 ? "Poutre continue sur " + (geo.n + 1) + " appuis : M = qL²/8, V = 0,625 qL, R = 1,25 qL. " : "Poutre sur 2 appuis : M = qL²/8, V = R = qL/2. ") + "Flèche de la travée isolée (côté sûr). γM 1,3 ; kmod selon la durée de la charge la plus courte ; classe de service " + rCalc.cs + " ; kcr 0,67 ; kc,90 1,0 ; appui efficace + 30 mm. Valeurs EN 338 (fv,k, fc,90,k) et vérifications cisaillement, appui et vent : nouvelles dans DEVIA, à faire valider."}
+                  </div>
+                </>
+              ) : (
+                <div>
+                  {ligneFormule("Compression et flambement", rCalc.comp.detail + " = " + fmtCH(rCalc.comp.N, 1) + " kN · λ " + fmtCH(sec.lambda, 0) + ", kc " + fmtCH(sec.kc, 2) + ", flambement sur " + fmtCH(geo.L, 2) + " m (k = 1) · " + fmtCH(sec.t, 0) + " %", "kmod 0,6 (côté sûr)")}
+                  {rCalc.comp.ecrasement ? ligneFormule("Écrasement de la pièce d'appui", "σc,90,d = N / (" + sec.b + " × " + sec.h + ") = " + fmtCH(rCalc.comp.ecrasement.s, 2) + " MPa ≤ " + fmtCH(rCalc.comp.ecrasement.f, 2) + " MPa · " + fmtCH(rCalc.comp.ecrasement.t, 0) + " %", "sablière ou semelle sous le poteau") : null}
+                </div>
+              )) : null}
             </div>
           </>
         )}
